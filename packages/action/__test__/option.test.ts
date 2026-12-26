@@ -40,12 +40,17 @@ describe("getOption", () => {
             commitEmail: "github-action@example.com",
             configPath: ".github/bump.yml",
             bump: null,
+            version: null,
             dryRun: false,
             preRelease: false,
             draft: false,
             validateOnly: false,
             expectedVersion: null,
             skipBranchCheck: false,
+            skipFileUpdate: false,
+            skipGitPush: false,
+            skipVersionBranch: false,
+            skipRelease: false,
         });
     });
 
@@ -57,18 +62,30 @@ describe("getOption", () => {
         expect(getOption().baseURL).toBe("github.com");
     });
 
-    test("parses validate_only, expected_version, and skip_branch_check inputs", () => {
+    test("parses validate_only, expected_version, skip_branch_check, version, and skip_* inputs", () => {
         process.env.INPUT_VALIDATE_ONLY = "true";
         process.env.INPUT_EXPECTED_VERSION = "1.2.3";
         process.env.INPUT_SKIP_BRANCH_CHECK = "true";
+        process.env.INPUT_VERSION = "v2.0.0";
+        process.env.INPUT_SKIP_FILE_UPDATE = "true";
+        process.env.INPUT_SKIP_GIT_PUSH = "true";
+        process.env.INPUT_SKIP_VERSION_BRANCH = "true";
+        process.env.INPUT_SKIP_RELEASE = "true";
 
         const option = getOption();
         expect(option.validateOnly).toBe(true);
         expect(option.expectedVersion).toBe("1.2.3");
         expect(option.skipBranchCheck).toBe(true);
+        expect(option.version).toBe("v2.0.0");
+        expect(option.skipFileUpdate).toBe(true);
+        expect(option.skipGitPush).toBe(true);
+        expect(option.skipVersionBranch).toBe(true);
+        expect(option.skipRelease).toBe(true);
 
         process.env.INPUT_EXPECTED_VERSION = "";
+        process.env.INPUT_VERSION = "";
         expect(getOption().expectedVersion).toBeNull();
+        expect(getOption().version).toBeNull();
     });
 
     test("does not require repository, github_token, commit_user, or commit_email when validate_only is true", () => {
@@ -113,6 +130,10 @@ describe("getOption", () => {
         process.env.INPUT_DRAFT = input;
         process.env.INPUT_VALIDATE_ONLY = input;
         process.env.INPUT_SKIP_BRANCH_CHECK = input;
+        process.env.INPUT_SKIP_FILE_UPDATE = input;
+        process.env.INPUT_SKIP_GIT_PUSH = input;
+        process.env.INPUT_SKIP_VERSION_BRANCH = input;
+        process.env.INPUT_SKIP_RELEASE = input;
 
         const option = getOption();
 
@@ -121,6 +142,10 @@ describe("getOption", () => {
         expect(option.draft).toBe(expected);
         expect(option.validateOnly).toBe(expected);
         expect(option.skipBranchCheck).toBe(expected);
+        expect(option.skipFileUpdate).toBe(expected);
+        expect(option.skipGitPush).toBe(expected);
+        expect(option.skipVersionBranch).toBe(expected);
+        expect(option.skipRelease).toBe(expected);
     });
 
     test.each([
@@ -129,6 +154,10 @@ describe("getOption", () => {
         ["INPUT_DRAFT", "draft"],
         ["INPUT_VALIDATE_ONLY", "validateOnly"],
         ["INPUT_SKIP_BRANCH_CHECK", "skipBranchCheck"],
+        ["INPUT_SKIP_FILE_UPDATE", "skipFileUpdate"],
+        ["INPUT_SKIP_GIT_PUSH", "skipGitPush"],
+        ["INPUT_SKIP_VERSION_BRANCH", "skipVersionBranch"],
+        ["INPUT_SKIP_RELEASE", "skipRelease"],
     ] as const)("maps %s independently to option.%s", (envKey, optionKey) => {
         process.env[envKey] = "true";
 
@@ -139,6 +168,10 @@ describe("getOption", () => {
         expect(option.draft).toBe(optionKey === "draft");
         expect(option.validateOnly).toBe(optionKey === "validateOnly");
         expect(option.skipBranchCheck).toBe(optionKey === "skipBranchCheck");
+        expect(option.skipFileUpdate).toBe(optionKey === "skipFileUpdate");
+        expect(option.skipGitPush).toBe(optionKey === "skipGitPush");
+        expect(option.skipVersionBranch).toBe(optionKey === "skipVersionBranch");
+        expect(option.skipRelease).toBe(optionKey === "skipRelease");
     });
 
     test.each([

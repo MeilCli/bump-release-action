@@ -13,18 +13,23 @@ describe("parseCliArgs", () => {
             commitUser: undefined,
             commitEmail: undefined,
             bump: null,
+            releaseVersion: undefined,
             dryRun: false,
             draft: false,
             preRelease: false,
             expectedVersion: undefined,
             skipBranchCheck: false,
+            skipFileUpdate: false,
+            skipGitPush: false,
+            skipVersionBranch: false,
+            skipRelease: false,
             json: false,
         });
     });
 
     test("parses subcommands and all flags", () => {
         const parsed = parseCliArgs([
-            "validate",
+            "release",
             "-c",
             "custom/bump.yml",
             "-r",
@@ -39,17 +44,23 @@ describe("parseCliArgs", () => {
             "bot@example.com",
             "--bump",
             "minor",
+            "--release-version",
+            "2.0.0",
             "--dry-run",
             "--draft",
             "--pre-release",
             "--expected-version",
             "1.2.3",
             "--skip-branch-check",
+            "--skip-file-update",
+            "--skip-git-push",
+            "--skip-version-branch",
+            "--skip-release",
             "--json",
         ]);
 
         expect(parsed).toEqual({
-            command: "validate",
+            command: "release",
             showVersion: false,
             configPath: "custom/bump.yml",
             repository: "MeilCli/demo",
@@ -58,16 +69,21 @@ describe("parseCliArgs", () => {
             commitUser: "release-bot",
             commitEmail: "bot@example.com",
             bump: "minor",
+            releaseVersion: "2.0.0",
             dryRun: true,
             draft: true,
             preRelease: true,
             expectedVersion: "1.2.3",
             skipBranchCheck: true,
+            skipFileUpdate: true,
+            skipGitPush: true,
+            skipVersionBranch: true,
+            skipRelease: true,
             json: true,
         });
     });
 
-    test.each(["run", "version", "validate", "help"] as const)("parses '%s' subcommand", (command) => {
+    test.each(["run", "release", "version", "validate", "help"] as const)("parses '%s' subcommand", (command) => {
         expect(parseCliArgs([command]).command).toBe(command);
     });
 
@@ -98,11 +114,13 @@ describe("formatHelpText", () => {
         const help = formatHelpText();
         expect(help).toContain("Usage: bump-release [command] [options]");
         expect(help).toContain("run");
+        expect(help).toContain("release");
         expect(help).toContain("version");
         expect(help).toContain("validate");
-        expect(help).toContain("--expected-version");
-        expect(help).toContain("--skip-branch-check");
-        expect(help).toContain("--dry-run");
-        expect(help).toContain("--json");
+        expect(help).toContain("--release-version");
+        expect(help).toContain("--skip-file-update");
+        expect(help).toContain("--skip-git-push");
+        expect(help).toContain("--skip-version-branch");
+        expect(help).toContain("--skip-release");
     });
 });

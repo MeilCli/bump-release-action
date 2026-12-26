@@ -170,6 +170,93 @@ describe("runCli", () => {
         expect(stdoutLines).toEqual([JSON.stringify({ currentVersion: "1.0.0", nextVersion: "1.0.1", release: "" })]);
     });
 
+    test("executes release subcommand with git mutations skipped and forwards --release-version without invoking git config", async () => {
+        const { io, stdoutLines } = createCaptureIo({
+            GITHUB_REPOSITORY: "MeilCli/demo",
+            GITHUB_TOKEN: "ghp_test",
+        });
+        mockExecuteRelease.mockResolvedValueOnce({
+            currentVersion: "1.0.0",
+            nextVersion: "2.0.0",
+            release: '{"id":99}',
+        });
+
+        const code = await runCli(["release", "--release-version", "2.0.0", "--skip-branch-check", "--json"], io);
+
+        expect(code).toBe(0);
+        expect(mockExecGit).not.toHaveBeenCalled();
+        expect(mockExecuteRelease).toHaveBeenCalledWith(
+            expect.objectContaining({
+                commitUser: "github-action",
+                commitEmail: "41898282+github-actions[bot]@users.noreply.github.com",
+                version: "2.0.0",
+                skipBranchCheck: true,
+                skipFileUpdate: true,
+                skipGitPush: true,
+                skipVersionBranch: true,
+                skipRelease: false,
+            }),
+            expect.objectContaining({ logger: expect.anything() }),
+        );
+        expect(stdoutLines).toEqual([
+            JSON.stringify({ currentVersion: "1.0.0", nextVersion: "2.0.0", release: '{"id":99}' }),
+        ]);
+    });
+
+    test("forwards --release-version and --skip-* flags on run and skips git config only when no git push can occur", async () => {
+        const env = { GITHUB_REPOSITORY: "MeilCli/demo", GITHUB_TOKEN: "ghp_test" };
+        mockExecuteRelease.mockResolvedValue({
+            currentVersion: "1.0.0",
+            nextVersion: "3.0.0",
+            release: "",
+        });
+
+        const skipAllCapture = createCaptureIo(env);
+        expect(
+            await runCli(
+                [
+                    "run",
+                    "--release-version",
+                    "3.0.0",
+                    "--skip-file-update",
+                    "--skip-git-push",
+                    "--skip-version-branch",
+                    "--skip-release",
+                ],
+                skipAllCapture.io,
+            ),
+        ).toBe(0);
+        expect(mockExecGit).not.toHaveBeenCalled();
+        expect(mockExecuteRelease).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                version: "3.0.0",
+                skipFileUpdate: true,
+                skipGitPush: true,
+                skipVersionBranch: true,
+                skipRelease: true,
+            }),
+            expect.anything(),
+        );
+
+        const skipPushOnlyCapture = createCaptureIo(env);
+        expect(await runCli(["run", "--skip-git-push"], skipPushOnlyCapture.io)).toBe(0);
+        expect(mockExecGit).not.toHaveBeenCalled();
+
+        const partialSkipCapture = createCaptureIo(env);
+        expect(await runCli(["run", "--skip-release"], partialSkipCapture.io)).toBe(0);
+        expect(mockExecGit).toHaveBeenCalledWith(["config", "--get", "user.name"], { ignoreReturnCode: true });
+        expect(mockExecuteRelease).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                version: null,
+                skipFileUpdate: false,
+                skipGitPush: false,
+                skipVersionBranch: false,
+                skipRelease: true,
+            }),
+            expect.anything(),
+        );
+    });
+
     test("executes version command in text and JSON modes without invoking executeRelease or git config", async () => {
         const env = { GITHUB_REPOSITORY: "MeilCli/demo", GITHUB_TOKEN: "ghp_test" };
         mockCalculateVersionSummary.mockResolvedValue({
@@ -188,6 +275,7 @@ describe("runCli", () => {
             expect.objectContaining({
                 repository: "MeilCli/demo",
                 bump: "minor",
+                version: null,
                 dryRun: true,
                 skipBranchCheck: true,
             }),
@@ -196,7 +284,12 @@ describe("runCli", () => {
         expect(mockExecGit).not.toHaveBeenCalled();
 
         const jsonCapture = createCaptureIo(env);
-        expect(await runCli(["version", "--json"], jsonCapture.io)).toBe(0);
+        expect(await runCli(["version", "--release-version", "4.0.0", "--json"], jsonCapture.io)).toBe(0);
+        expect(mockCalculateVersionSummary).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                version: "4.0.0",
+            }),
+        );
         expect(jsonCapture.stdoutLines).toEqual([JSON.stringify({ currentVersion: "2.0.0", nextVersion: "2.1.0" })]);
         expect(jsonCapture.stderrLines).toEqual([]);
     });

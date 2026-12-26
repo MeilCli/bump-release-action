@@ -12,12 +12,17 @@ export function getOption(): Option {
         commitEmail: validateOnly ? (getInputOrNull("commit_email") ?? "") : getInput("commit_email"),
         configPath: getInput("config_path"),
         bump: getVersionOrNull("bump"),
+        version: getInputOrNull("version"),
         dryRun: getInputOrNull("dry_run") == "true",
         preRelease: getInputOrNull("pre_release") == "true",
         draft: getInputOrNull("draft") == "true",
         validateOnly,
         expectedVersion: getInputOrNull("expected_version"),
         skipBranchCheck: getInputOrNull("skip_branch_check") == "true",
+        skipFileUpdate: getInputOrNull("skip_file_update") == "true",
+        skipGitPush: getInputOrNull("skip_git_push") == "true",
+        skipVersionBranch: getInputOrNull("skip_version_branch") == "true",
+        skipRelease: getInputOrNull("skip_release") == "true",
     };
 }
 

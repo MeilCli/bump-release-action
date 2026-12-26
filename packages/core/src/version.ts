@@ -23,6 +23,9 @@ export function calculateNextVersion(
     release: Release | null,
     changes: Changes[],
 ): string {
+    if (option.version != null && option.version.trim().length > 0) {
+        return cleanTagName(config, option.version.trim());
+    }
     const currentVersion = calculateCurrentVersion(config, release);
     if (release == null) {
         // initial release

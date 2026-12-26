@@ -228,4 +228,37 @@ describe("calculateNextVersion", () => {
             );
         });
     });
+
+    describe("explicit version override", () => {
+        test("returns cleaned option.version directly, overriding change bumps, manual bump, and initial release", () => {
+            const config = createConfig({
+                release: { initialVersion: "0.0.1", tagPrefix: "v", tagPostfix: "-rc" },
+                bump: { major: { labels: ["major"], commits: [] } },
+            });
+
+            expect(calculateNextVersion(createOption({ version: "2.3.4", bump: "major" }), config, null, [])).toBe(
+                "2.3.4",
+            );
+            expect(
+                calculateNextVersion(
+                    createOption({ version: "  v3.0.0-rc  ", bump: "minor" }),
+                    config,
+                    createRelease({ tagName: "v1.0.0-rc" }),
+                    createChanges([["major"]]),
+                ),
+            ).toBe("3.0.0");
+        });
+
+        test("ignores null, empty, or whitespace-only option.version and throws for unresolvable version", () => {
+            const config = createBumpConfig();
+            const release = createRelease({ tagName: "v1.0.0" });
+
+            expect(calculateNextVersion(createOption({ version: null }), config, release, [])).toBe("1.0.1");
+            expect(calculateNextVersion(createOption({ version: "" }), config, release, [])).toBe("1.0.1");
+            expect(calculateNextVersion(createOption({ version: "   " }), config, release, [])).toBe("1.0.1");
+            expect(() => calculateNextVersion(createOption({ version: "not-a-version" }), config, release, [])).toThrow(
+                "unresolve tag: not-a-version",
+            );
+        });
+    });
 });

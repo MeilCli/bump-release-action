@@ -17,6 +17,7 @@ export interface VersionSummary {
     latestRelease: Release | null;
     changes: Changes[];
     config: Config;
+    headCommitSha?: string;
 }
 
 export interface RunResult {
@@ -39,6 +40,7 @@ async function calculateVersionSummaryWithContext(
 ): Promise<VersionSummary> {
     let commits =
         commitRef === undefined ? await listCommits(config, logger) : await listCommits(config, logger, commitRef);
+    const headCommitSha = commits[0]?.sha;
     const latestRelease = await getLatestRelease(client, option);
     if (latestRelease != null) {
         const index = commits.map((x) => x.sha).indexOf(latestRelease.commitSha);
@@ -57,6 +59,7 @@ async function calculateVersionSummaryWithContext(
         latestRelease,
         changes,
         config,
+        headCommitSha,
     };
 }
 
@@ -98,10 +101,11 @@ export async function executeRelease(option: Option, deps: RunDependencies = {})
     const config = getConfigFromFile(option.configPath);
     const client = deps.client ?? createGitHubClient(option.githubToken, option.baseURL);
 
+    const skipsAllGitMutations = Boolean(option.skipFileUpdate && (option.skipGitPush || option.skipVersionBranch));
     let commitRef: string | undefined;
     if (option.skipBranchCheck) {
-        if (!option.dryRun) {
-            throw new Error("skipBranchCheck can only be used when dryRun is true");
+        if (!option.dryRun && !skipsAllGitMutations) {
+            throw new Error("skipBranchCheck can only be used when dryRun is true or git mutations are skipped");
         }
         commitRef = "HEAD";
     } else {
@@ -111,7 +115,7 @@ export async function executeRelease(option: Option, deps: RunDependencies = {})
         }
     }
 
-    const { currentVersion, nextVersion, changes } = await calculateVersionSummaryWithContext(
+    const { currentVersion, nextVersion, changes, headCommitSha } = await calculateVersionSummaryWithContext(
         option,
         config,
         client,
@@ -119,12 +123,19 @@ export async function executeRelease(option: Option, deps: RunDependencies = {})
         commitRef,
     );
 
-    const hasChanges = replaceVersions(option, config, nextVersion, logger);
-    if (hasChanges) {
+    const hasChanges = option.skipFileUpdate ? false : replaceVersions(option, config, nextVersion, logger);
+    if (hasChanges && !option.skipGitPush) {
         await pushBaseBranch(option, config, nextVersion);
     }
-    await pushVersionBranch(option, config, nextVersion);
-    const createdReleaseJson = await createRelease(client, option, config, nextVersion, changes, logger);
+    if (!option.skipVersionBranch && !option.skipGitPush) {
+        await pushVersionBranch(option, config, nextVersion);
+    }
+    const targetCommitish = option.skipBranchCheck ? headCommitSha : undefined;
+    const createdReleaseJson = option.skipRelease
+        ? ""
+        : targetCommitish === undefined
+          ? await createRelease(client, option, config, nextVersion, changes, logger)
+          : await createRelease(client, option, config, nextVersion, changes, logger, targetCommitish);
 
     logger.info("");
     if (option.dryRun) {

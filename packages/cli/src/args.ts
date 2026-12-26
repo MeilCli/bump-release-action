@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import { Version, versionList } from "@meilcli/bump-release-core";
 
-export type CliCommand = "run" | "version" | "validate" | "help";
+export type CliCommand = "run" | "release" | "version" | "validate" | "help";
 
 export interface ParsedCliArgs {
     command: CliCommand;
@@ -13,15 +13,20 @@ export interface ParsedCliArgs {
     commitUser?: string;
     commitEmail?: string;
     bump: Version | null;
+    releaseVersion?: string;
     dryRun: boolean;
     draft: boolean;
     preRelease: boolean;
     expectedVersion?: string;
     skipBranchCheck: boolean;
+    skipFileUpdate: boolean;
+    skipGitPush: boolean;
+    skipVersionBranch: boolean;
+    skipRelease: boolean;
     json: boolean;
 }
 
-const VALID_COMMANDS = new Set<string>(["run", "version", "validate", "help"]);
+const VALID_COMMANDS = new Set<string>(["run", "release", "version", "validate", "help"]);
 
 export function parseCliArgs(argv: string[]): ParsedCliArgs {
     const { values, positionals } = parseArgs({
@@ -36,11 +41,16 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
             "commit-user": { type: "string" },
             "commit-email": { type: "string" },
             bump: { type: "string" },
+            "release-version": { type: "string" },
             "dry-run": { type: "boolean", default: false },
             draft: { type: "boolean", default: false },
             "pre-release": { type: "boolean", default: false },
             "expected-version": { type: "string" },
             "skip-branch-check": { type: "boolean", default: false },
+            "skip-file-update": { type: "boolean", default: false },
+            "skip-git-push": { type: "boolean", default: false },
+            "skip-version-branch": { type: "boolean", default: false },
+            "skip-release": { type: "boolean", default: false },
             json: { type: "boolean", default: false },
             help: { type: "boolean", short: "h", default: false },
             version: { type: "boolean", short: "V", default: false },
@@ -57,6 +67,10 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
             draft: false,
             preRelease: false,
             skipBranchCheck: false,
+            skipFileUpdate: false,
+            skipGitPush: false,
+            skipVersionBranch: false,
+            skipRelease: false,
             json: false,
         };
     }
@@ -71,6 +85,10 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
             draft: false,
             preRelease: false,
             skipBranchCheck: false,
+            skipFileUpdate: false,
+            skipGitPush: false,
+            skipVersionBranch: false,
+            skipRelease: false,
             json: false,
         };
     }
@@ -83,7 +101,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     if (positionals.length === 1) {
         const candidate = positionals[0];
         if (!VALID_COMMANDS.has(candidate)) {
-            throw new Error(`Unknown command: ${candidate}. Expected one of: run, version, validate, help.`);
+            throw new Error(`Unknown command: ${candidate}. Expected one of: run, release, version, validate, help.`);
         }
         command = candidate as CliCommand;
     }
@@ -107,11 +125,16 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
         commitUser: values["commit-user"],
         commitEmail: values["commit-email"],
         bump,
+        releaseVersion: values["release-version"],
         dryRun: values["dry-run"],
         draft: values.draft,
         preRelease: values["pre-release"],
         expectedVersion: values["expected-version"],
         skipBranchCheck: values["skip-branch-check"],
+        skipFileUpdate: values["skip-file-update"],
+        skipGitPush: values["skip-git-push"],
+        skipVersionBranch: values["skip-version-branch"],
+        skipRelease: values["skip-release"],
         json: values.json,
     };
 }
@@ -122,6 +145,7 @@ export function formatHelpText(): string {
         "",
         "Commands:",
         "  run       Calculate next version, update files, push branches, and publish release (default)",
+        "  release   Publish GitHub Release only (skips file updates and git pushes; ideal with external tools)",
         "  version   Calculate current and next version without mutating files or GitHub",
         "  validate  Validate bump.yml and configured file version targets offline (no token required)",
         "  help      Show this help message",
@@ -134,11 +158,16 @@ export function formatHelpText(): string {
         "      --commit-user <name>       Git commit author name",
         "      --commit-email <email>     Git commit author email",
         "      --bump <level>             Manual bump override: major, minor, or patch",
+        "      --release-version <ver>    Explicit version to release (skips automatic bump calculation)",
         "      --dry-run                  Preview changes without mutating files, git, or releases",
         "      --draft                    Create GitHub Release as a draft",
         "      --pre-release              Mark GitHub Release as a prerelease",
         "      --expected-version <ver>   Assert every configured file target matches this version (validate)",
-        "      --skip-branch-check        Skip base-branch check and read commits from HEAD (requires --dry-run on run)",
+        "      --skip-branch-check        Skip base-branch check and read commits from HEAD",
+        "      --skip-file-update         Skip updating configured files and committing version bumps",
+        "      --skip-git-push            Skip pushing commits and version branches",
+        "      --skip-version-branch      Skip creating or updating major/minor version branches",
+        "      --skip-release             Skip creating the GitHub Release",
         "      --json                     Emit structured JSON result to stdout",
         "  -h, --help                     Show help",
         "  -V, --version                  Show CLI version",

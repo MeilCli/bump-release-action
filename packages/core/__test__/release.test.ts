@@ -483,4 +483,25 @@ describe("createRelease", () => {
             }),
         );
     });
+
+    test("uses explicit targetCommitish when provided instead of config.branch.baseBranch", async () => {
+        const { client, createReleaseMock } = createMockClient();
+        createReleaseMock.mockResolvedValueOnce({ status: 201, data: { id: 7 } });
+
+        await createRelease(
+            client,
+            createOption(),
+            createConfig({ branch: { baseBranch: "master" } }),
+            "1.2.3",
+            [],
+            undefined,
+            "deadbeef1234",
+        );
+
+        expect(createReleaseMock).toHaveBeenCalledWith(
+            expect.objectContaining({
+                target_commitish: "deadbeef1234",
+            }),
+        );
+    });
 });
