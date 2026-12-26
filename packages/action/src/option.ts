@@ -2,17 +2,22 @@ import * as core from "@actions/core";
 import { Option, Version, versionList } from "@meilcli/bump-release-core";
 
 export function getOption(): Option {
+    const validateOnly = getInputOrNull("validate_only") == "true";
+
     return {
-        repository: getInput("repository"),
+        repository: validateOnly ? (getInputOrNull("repository") ?? "") : getInput("repository"),
         baseURL: getInputOrNull("base_url") ?? "github.com",
-        githubToken: getInput("github_token"),
-        commitUser: getInput("commit_user"),
-        commitEmail: getInput("commit_email"),
+        githubToken: validateOnly ? (getInputOrNull("github_token") ?? "") : getInput("github_token"),
+        commitUser: validateOnly ? (getInputOrNull("commit_user") ?? "") : getInput("commit_user"),
+        commitEmail: validateOnly ? (getInputOrNull("commit_email") ?? "") : getInput("commit_email"),
         configPath: getInput("config_path"),
         bump: getVersionOrNull("bump"),
         dryRun: getInputOrNull("dry_run") == "true",
         preRelease: getInputOrNull("pre_release") == "true",
         draft: getInputOrNull("draft") == "true",
+        validateOnly,
+        expectedVersion: getInputOrNull("expected_version"),
+        skipBranchCheck: getInputOrNull("skip_branch_check") == "true",
     };
 }
 

@@ -43,6 +43,9 @@ describe("getOption", () => {
             dryRun: false,
             preRelease: false,
             draft: false,
+            validateOnly: false,
+            expectedVersion: null,
+            skipBranchCheck: false,
         });
     });
 
@@ -52,6 +55,37 @@ describe("getOption", () => {
 
         process.env.INPUT_BASE_URL = "";
         expect(getOption().baseURL).toBe("github.com");
+    });
+
+    test("parses validate_only, expected_version, and skip_branch_check inputs", () => {
+        process.env.INPUT_VALIDATE_ONLY = "true";
+        process.env.INPUT_EXPECTED_VERSION = "1.2.3";
+        process.env.INPUT_SKIP_BRANCH_CHECK = "true";
+
+        const option = getOption();
+        expect(option.validateOnly).toBe(true);
+        expect(option.expectedVersion).toBe("1.2.3");
+        expect(option.skipBranchCheck).toBe(true);
+
+        process.env.INPUT_EXPECTED_VERSION = "";
+        expect(getOption().expectedVersion).toBeNull();
+    });
+
+    test("does not require repository, github_token, commit_user, or commit_email when validate_only is true", () => {
+        delete process.env.INPUT_REPOSITORY;
+        delete process.env.INPUT_GITHUB_TOKEN;
+        delete process.env.INPUT_COMMIT_USER;
+        delete process.env.INPUT_COMMIT_EMAIL;
+        process.env.INPUT_VALIDATE_ONLY = "true";
+
+        expect(getOption()).toMatchObject({
+            repository: "",
+            githubToken: "",
+            commitUser: "",
+            commitEmail: "",
+            configPath: ".github/bump.yml",
+            validateOnly: true,
+        });
     });
 
     test.each([
@@ -77,18 +111,24 @@ describe("getOption", () => {
         process.env.INPUT_DRY_RUN = input;
         process.env.INPUT_PRE_RELEASE = input;
         process.env.INPUT_DRAFT = input;
+        process.env.INPUT_VALIDATE_ONLY = input;
+        process.env.INPUT_SKIP_BRANCH_CHECK = input;
 
         const option = getOption();
 
         expect(option.dryRun).toBe(expected);
         expect(option.preRelease).toBe(expected);
         expect(option.draft).toBe(expected);
+        expect(option.validateOnly).toBe(expected);
+        expect(option.skipBranchCheck).toBe(expected);
     });
 
     test.each([
         ["INPUT_DRY_RUN", "dryRun"],
         ["INPUT_PRE_RELEASE", "preRelease"],
         ["INPUT_DRAFT", "draft"],
+        ["INPUT_VALIDATE_ONLY", "validateOnly"],
+        ["INPUT_SKIP_BRANCH_CHECK", "skipBranchCheck"],
     ] as const)("maps %s independently to option.%s", (envKey, optionKey) => {
         process.env[envKey] = "true";
 
@@ -97,6 +137,8 @@ describe("getOption", () => {
         expect(option.dryRun).toBe(optionKey === "dryRun");
         expect(option.preRelease).toBe(optionKey === "preRelease");
         expect(option.draft).toBe(optionKey === "draft");
+        expect(option.validateOnly).toBe(optionKey === "validateOnly");
+        expect(option.skipBranchCheck).toBe(optionKey === "skipBranchCheck");
     });
 
     test.each([

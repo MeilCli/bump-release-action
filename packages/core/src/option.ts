@@ -11,4 +11,7 @@ export interface Option {
     dryRun: boolean;
     preRelease: boolean;
     draft: boolean;
+    validateOnly?: boolean;
+    expectedVersion?: string | null;
+    skipBranchCheck?: boolean;
 }

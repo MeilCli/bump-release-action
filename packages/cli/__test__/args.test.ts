@@ -16,13 +16,15 @@ describe("parseCliArgs", () => {
             dryRun: false,
             draft: false,
             preRelease: false,
+            expectedVersion: undefined,
+            skipBranchCheck: false,
             json: false,
         });
     });
 
     test("parses subcommands and all flags", () => {
         const parsed = parseCliArgs([
-            "version",
+            "validate",
             "-c",
             "custom/bump.yml",
             "-r",
@@ -40,11 +42,14 @@ describe("parseCliArgs", () => {
             "--dry-run",
             "--draft",
             "--pre-release",
+            "--expected-version",
+            "1.2.3",
+            "--skip-branch-check",
             "--json",
         ]);
 
         expect(parsed).toEqual({
-            command: "version",
+            command: "validate",
             showVersion: false,
             configPath: "custom/bump.yml",
             repository: "MeilCli/demo",
@@ -56,8 +61,14 @@ describe("parseCliArgs", () => {
             dryRun: true,
             draft: true,
             preRelease: true,
+            expectedVersion: "1.2.3",
+            skipBranchCheck: true,
             json: true,
         });
+    });
+
+    test.each(["run", "version", "validate", "help"] as const)("parses '%s' subcommand", (command) => {
+        expect(parseCliArgs([command]).command).toBe(command);
     });
 
     test("treats empty --bump string as null", () => {
@@ -88,6 +99,9 @@ describe("formatHelpText", () => {
         expect(help).toContain("Usage: bump-release [command] [options]");
         expect(help).toContain("run");
         expect(help).toContain("version");
+        expect(help).toContain("validate");
+        expect(help).toContain("--expected-version");
+        expect(help).toContain("--skip-branch-check");
         expect(help).toContain("--dry-run");
         expect(help).toContain("--json");
     });

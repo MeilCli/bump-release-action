@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "@jest/globals";
+import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 import type { ExecGitOptions, ExecGitResult } from "../src/exec.js";
 import type { Logger } from "../src/logger.js";
 
@@ -55,6 +55,9 @@ c4 13 init`;
 });
 
 describe("listCommits", () => {
+    beforeEach(() => {
+        mockExecGit.mockReset();
+    });
     test("executes git log for the configured base branch and parses commits", async () => {
         const mockInfo = jest.fn<(message: string) => void>();
         const logger: Logger = { info: mockInfo, warning: jest.fn(), error: jest.fn() };
@@ -87,5 +90,16 @@ describe("listCommits", () => {
 
         expect(commits).toEqual([]);
         expect(mockInfo).toHaveBeenCalledWith("");
+    });
+
+    test("uses explicit ref override instead of config.branch.baseBranch when provided", async () => {
+        mockExecGit.mockResolvedValueOnce({ exitCode: 0, stdout: "sha1 100 fix: head\n", stderr: "" });
+
+        const commits = await listCommits(createConfig({ branch: { baseBranch: "master" } }), undefined, "HEAD");
+
+        expect(mockExecGit).toHaveBeenCalledWith(["--no-pager", "log", "HEAD", "--pretty=format:%H %at %s"], {
+            ignoreReturnCode: true,
+        });
+        expect(commits).toEqual([{ sha: "sha1", unixTime: 100, message: "fix: head" }]);
     });
 });

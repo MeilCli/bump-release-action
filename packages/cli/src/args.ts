@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import { Version, versionList } from "@meilcli/bump-release-core";
 
-export type CliCommand = "run" | "version" | "help";
+export type CliCommand = "run" | "version" | "validate" | "help";
 
 export interface ParsedCliArgs {
     command: CliCommand;
@@ -16,10 +16,12 @@ export interface ParsedCliArgs {
     dryRun: boolean;
     draft: boolean;
     preRelease: boolean;
+    expectedVersion?: string;
+    skipBranchCheck: boolean;
     json: boolean;
 }
 
-const VALID_COMMANDS = new Set<string>(["run", "version", "help"]);
+const VALID_COMMANDS = new Set<string>(["run", "version", "validate", "help"]);
 
 export function parseCliArgs(argv: string[]): ParsedCliArgs {
     const { values, positionals } = parseArgs({
@@ -37,6 +39,8 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
             "dry-run": { type: "boolean", default: false },
             draft: { type: "boolean", default: false },
             "pre-release": { type: "boolean", default: false },
+            "expected-version": { type: "string" },
+            "skip-branch-check": { type: "boolean", default: false },
             json: { type: "boolean", default: false },
             help: { type: "boolean", short: "h", default: false },
             version: { type: "boolean", short: "V", default: false },
@@ -52,6 +56,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
             dryRun: false,
             draft: false,
             preRelease: false,
+            skipBranchCheck: false,
             json: false,
         };
     }
@@ -65,6 +70,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
             dryRun: false,
             draft: false,
             preRelease: false,
+            skipBranchCheck: false,
             json: false,
         };
     }
@@ -77,7 +83,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     if (positionals.length === 1) {
         const candidate = positionals[0];
         if (!VALID_COMMANDS.has(candidate)) {
-            throw new Error(`Unknown command: ${candidate}. Expected one of: run, version, help.`);
+            throw new Error(`Unknown command: ${candidate}. Expected one of: run, version, validate, help.`);
         }
         command = candidate as CliCommand;
     }
@@ -104,6 +110,8 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
         dryRun: values["dry-run"],
         draft: values.draft,
         preRelease: values["pre-release"],
+        expectedVersion: values["expected-version"],
+        skipBranchCheck: values["skip-branch-check"],
         json: values.json,
     };
 }
@@ -115,21 +123,24 @@ export function formatHelpText(): string {
         "Commands:",
         "  run       Calculate next version, update files, push branches, and publish release (default)",
         "  version   Calculate current and next version without mutating files or GitHub",
+        "  validate  Validate bump.yml and configured file version targets offline (no token required)",
         "  help      Show this help message",
         "",
         "Options:",
-        "  -c, --config <path>         Path to bump.yml config file (default: .github/bump.yml)",
-        "  -r, --repo <owner/repo>     Target repository (defaults to GITHUB_REPOSITORY or git origin)",
-        "  -t, --token <token>         GitHub token (defaults to GITHUB_TOKEN or GH_TOKEN)",
-        "      --base-url <host>       GitHub hostname (default: github.com or git origin host)",
-        "      --commit-user <name>    Git commit author name",
-        "      --commit-email <email>  Git commit author email",
-        "      --bump <level>          Manual bump override: major, minor, or patch",
-        "      --dry-run               Preview changes without mutating files, git, or releases",
-        "      --draft                 Create GitHub Release as a draft",
-        "      --pre-release           Mark GitHub Release as a prerelease",
-        "      --json                  Emit structured JSON result to stdout",
-        "  -h, --help                  Show help",
-        "  -V, --version               Show CLI version",
+        "  -c, --config <path>            Path to bump.yml config file (default: .github/bump.yml)",
+        "  -r, --repo <owner/repo>        Target repository (defaults to GITHUB_REPOSITORY or git origin)",
+        "  -t, --token <token>            GitHub token (defaults to GITHUB_TOKEN or GH_TOKEN)",
+        "      --base-url <host>          GitHub hostname (default: github.com or git origin host)",
+        "      --commit-user <name>       Git commit author name",
+        "      --commit-email <email>     Git commit author email",
+        "      --bump <level>             Manual bump override: major, minor, or patch",
+        "      --dry-run                  Preview changes without mutating files, git, or releases",
+        "      --draft                    Create GitHub Release as a draft",
+        "      --pre-release              Mark GitHub Release as a prerelease",
+        "      --expected-version <ver>   Assert every configured file target matches this version (validate)",
+        "      --skip-branch-check        Skip base-branch check and read commits from HEAD (requires --dry-run on run)",
+        "      --json                     Emit structured JSON result to stdout",
+        "  -h, --help                     Show help",
+        "  -V, --version                  Show CLI version",
     ].join("\n");
 }

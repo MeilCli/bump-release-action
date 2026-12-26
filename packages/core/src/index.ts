@@ -10,4 +10,5 @@ export * from "./option.js";
 export * from "./pull_request.js";
 export * from "./release.js";
 export * from "./runner.js";
+export * from "./validate.js";
 export * from "./version.js";

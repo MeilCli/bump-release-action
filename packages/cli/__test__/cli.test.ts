@@ -6,16 +6,22 @@ import type {
     Option,
     RunDependencies,
     RunResult,
+    ValidateOptions,
+    ValidationResult,
     VersionSummary,
 } from "@meilcli/bump-release-core";
 
 const mockExecuteRelease = jest.fn<(option: Option, deps?: RunDependencies) => Promise<RunResult>>();
 const mockCalculateVersionSummary = jest.fn<(option: Option, deps?: RunDependencies) => Promise<VersionSummary>>();
+const mockValidateConfigAndFiles = jest.fn<(configPath: string, options?: ValidateOptions) => ValidationResult>();
+const mockFormatValidationResult = jest.fn<(result: ValidationResult) => string[]>();
 const mockExecGit = jest.fn<(args: string[], options?: ExecGitOptions) => Promise<ExecGitResult>>();
 
 jest.unstable_mockModule("@meilcli/bump-release-core", () => ({
     executeRelease: mockExecuteRelease,
     calculateVersionSummary: mockCalculateVersionSummary,
+    validateConfigAndFiles: mockValidateConfigAndFiles,
+    formatValidationResult: mockFormatValidationResult,
     execGit: mockExecGit,
     versionList: ["major", "minor", "patch"],
 }));
@@ -40,6 +46,8 @@ describe("runCli", () => {
     beforeEach(() => {
         mockExecuteRelease.mockReset();
         mockCalculateVersionSummary.mockReset();
+        mockValidateConfigAndFiles.mockReset();
+        mockFormatValidationResult.mockReset();
         mockExecGit.mockReset().mockResolvedValue({ exitCode: 1, stdout: "", stderr: "" });
     });
 
@@ -66,7 +74,51 @@ describe("runCli", () => {
         expect(stdoutLines).toEqual([pkgJson.version]);
     });
 
-    test("executes run command, forwards parsed options, and routes warning/error logger calls to stderr", async () => {
+    test("executes validate command offline without token or repo in text and JSON modes", async () => {
+        const passing: ValidationResult = {
+            valid: true,
+            configPath: ".github/bump.yml",
+            checkedFiles: 2,
+            issues: [],
+        };
+        mockValidateConfigAndFiles.mockReturnValueOnce(passing);
+        mockFormatValidationResult.mockReturnValueOnce(["Validation passed"]);
+
+        const passCapture = createCaptureIo({});
+        expect(await runCli(["validate", "--expected-version", "1.2.3"], passCapture.io)).toBe(0);
+        expect(mockValidateConfigAndFiles).toHaveBeenCalledWith(".github/bump.yml", { expectedVersion: "1.2.3" });
+        expect(passCapture.stdoutLines).toEqual(["Validation passed"]);
+        expect(passCapture.stderrLines).toEqual([]);
+        expect(mockExecGit).not.toHaveBeenCalled();
+
+        mockValidateConfigAndFiles.mockReturnValueOnce(passing);
+        const passJsonCapture = createCaptureIo({});
+        expect(await runCli(["validate", "--json"], passJsonCapture.io)).toBe(0);
+        expect(passJsonCapture.stdoutLines).toEqual([JSON.stringify(passing)]);
+        expect(passJsonCapture.stderrLines).toEqual([]);
+
+        const failing: ValidationResult = {
+            valid: false,
+            configPath: "custom.yml",
+            checkedFiles: 1,
+            issues: [{ kind: "missing_file", filePath: "a.txt", message: "missing a.txt" }],
+        };
+        mockValidateConfigAndFiles.mockReturnValueOnce(failing);
+        mockFormatValidationResult.mockReturnValueOnce(["Validation failed", "- [missing_file] missing a.txt"]);
+
+        const failCapture = createCaptureIo({});
+        expect(await runCli(["validate", "-c", "custom.yml"], failCapture.io)).toBe(1);
+        expect(failCapture.stdoutLines).toEqual([]);
+        expect(failCapture.stderrLines).toEqual(["Validation failed", "- [missing_file] missing a.txt"]);
+
+        mockValidateConfigAndFiles.mockReturnValueOnce(failing);
+        const jsonFailCapture = createCaptureIo({});
+        expect(await runCli(["validate", "-c", "custom.yml", "--json"], jsonFailCapture.io)).toBe(1);
+        expect(jsonFailCapture.stdoutLines).toEqual([JSON.stringify(failing)]);
+        expect(jsonFailCapture.stderrLines).toEqual([]);
+    });
+
+    test("executes run command, forwards parsed options including skipBranchCheck, and routes warning/error logger calls to stderr", async () => {
         const { io, stdoutLines, stderrLines } = createCaptureIo({
             GITHUB_REPOSITORY: "MeilCli/demo",
             GITHUB_TOKEN: "ghp_test",
@@ -78,7 +130,7 @@ describe("runCli", () => {
             return { currentVersion: "1.0.0", nextVersion: "1.1.0", release: '{"id":1}' };
         });
 
-        const code = await runCli(["run", "--dry-run", "--bump", "minor", "--draft"], io);
+        const code = await runCli(["run", "--dry-run", "--bump", "minor", "--draft", "--skip-branch-check"], io);
 
         expect(code).toBe(0);
         expect(mockExecuteRelease).toHaveBeenCalledWith(
@@ -91,6 +143,7 @@ describe("runCli", () => {
                 dryRun: true,
                 draft: true,
                 preRelease: false,
+                skipBranchCheck: true,
             }),
             expect.objectContaining({ logger: expect.anything() }),
         );
@@ -128,7 +181,7 @@ describe("runCli", () => {
         });
 
         const textCapture = createCaptureIo(env);
-        expect(await runCli(["version", "--bump", "minor"], textCapture.io)).toBe(0);
+        expect(await runCli(["version", "--bump", "minor", "--skip-branch-check"], textCapture.io)).toBe(0);
         expect(textCapture.stdoutLines).toEqual(["current version: 2.0.0", "next version: 2.1.0"]);
         expect(textCapture.stderrLines).toEqual([]);
         expect(mockCalculateVersionSummary).toHaveBeenCalledWith(
@@ -136,6 +189,7 @@ describe("runCli", () => {
                 repository: "MeilCli/demo",
                 bump: "minor",
                 dryRun: true,
+                skipBranchCheck: true,
             }),
         );
         expect(mockExecuteRelease).not.toHaveBeenCalled();

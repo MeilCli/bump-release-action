@@ -1,5 +1,12 @@
 import * as fs from "node:fs";
-import { calculateVersionSummary, executeRelease, Logger, Option } from "@meilcli/bump-release-core";
+import {
+    calculateVersionSummary,
+    executeRelease,
+    formatValidationResult,
+    Logger,
+    Option,
+    validateConfigAndFiles,
+} from "@meilcli/bump-release-core";
 import { formatHelpText, parseCliArgs } from "./args.js";
 import {
     DEFAULT_COMMIT_EMAIL,
@@ -60,6 +67,21 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
             return 0;
         }
 
+        if (parsed.command === "validate") {
+            const validation = validateConfigAndFiles(parsed.configPath, {
+                expectedVersion: parsed.expectedVersion,
+            });
+            if (parsed.json) {
+                io.stdout(JSON.stringify(validation));
+            } else {
+                const writer = validation.valid ? io.stdout : io.stderr;
+                for (const line of formatValidationResult(validation)) {
+                    writer(line);
+                }
+            }
+            return validation.valid ? 0 : 1;
+        }
+
         const env = io.env ?? process.env;
         const { repository, baseURL } = await resolveRepository(parsed.repository, parsed.baseURL, env);
         const githubToken = resolveGitHubToken(parsed.token, env);
@@ -77,6 +99,7 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
                 dryRun: true,
                 draft: false,
                 preRelease: false,
+                skipBranchCheck: parsed.skipBranchCheck,
             };
             const summary = await calculateVersionSummary(option);
             if (parsed.json) {
@@ -105,6 +128,7 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
             dryRun: parsed.dryRun,
             draft: parsed.draft,
             preRelease: parsed.preRelease,
+            skipBranchCheck: parsed.skipBranchCheck,
         };
 
         const result = await executeRelease(option, { logger });

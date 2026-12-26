@@ -35,6 +35,12 @@ inputs:
   base_url:
     description: 'Hostname where the repository is hosted (for example, github.com)'
     default: 'github.com'
+  validate_only:
+    description: 'If true, only validates config_path and configured files version targets without git or GitHub API calls'
+  expected_version:
+    description: 'Optional semantic version asserted against all configured files entries when validate_only is true'
+  skip_branch_check:
+    description: 'If true (requires dry_run: true), skips the branch.base-branch guard and reads commit history from HEAD'
 outputs:
   current_version:
     description: 'Resolved current Semantic Version before bumping'
