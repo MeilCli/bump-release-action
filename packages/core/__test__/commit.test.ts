@@ -1,15 +1,11 @@
 import { describe, expect, jest, test } from "@jest/globals";
-import type * as exec from "@actions/exec";
+import type { ExecGitOptions, ExecGitResult } from "../src/exec.js";
+import type { Logger } from "../src/logger.js";
 
-const mockExec = jest.fn<(commandLine: string, args?: string[], options?: exec.ExecOptions) => Promise<number>>();
-const mockInfo = jest.fn<(message: string) => void>();
+const mockExecGit = jest.fn<(args: string[], options?: ExecGitOptions) => Promise<ExecGitResult>>();
 
-jest.unstable_mockModule("@actions/exec", () => ({
-    exec: mockExec,
-}));
-
-jest.unstable_mockModule("@actions/core", () => ({
-    info: mockInfo,
+jest.unstable_mockModule("../src/exec.js", () => ({
+    execGit: mockExecGit,
 }));
 
 const { createConfig } = await import("./helpers/fixtures.js");
@@ -59,25 +55,22 @@ c4 13 init`;
 });
 
 describe("listCommits", () => {
-    test("executes git log for the configured base branch, concatenates stdout chunks, and parses commits", async () => {
-        mockExec.mockImplementationOnce(async (_commandLine, _args, options) => {
-            options?.listeners?.stdout?.(Buffer.from("sha1 1700000002 fix: second"));
-            options?.listeners?.stdout?.(Buffer.from(" part\nsha2 1700000001 feature: first\n"));
-            return 0;
+    test("executes git log for the configured base branch and parses commits", async () => {
+        const mockInfo = jest.fn<(message: string) => void>();
+        const logger: Logger = { info: mockInfo, warning: jest.fn(), error: jest.fn() };
+        mockExecGit.mockResolvedValueOnce({
+            exitCode: 0,
+            stdout: "sha1 1700000002 fix: second part\nsha2 1700000001 feature: first\n",
+            stderr: "",
         });
 
         const config = createConfig({ branch: { baseBranch: "main" } });
-        const commits = await listCommits(config);
+        const commits = await listCommits(config, logger);
 
-        expect(mockExec).toHaveBeenCalledTimes(1);
-        expect(mockExec).toHaveBeenCalledWith(
-            'git --no-pager log main --pretty=format:"%H %at %s"',
-            undefined,
-            expect.objectContaining({
-                ignoreReturnCode: true,
-                listeners: expect.objectContaining({ stdout: expect.any(Function) }),
-            }),
-        );
+        expect(mockExecGit).toHaveBeenCalledTimes(1);
+        expect(mockExecGit).toHaveBeenCalledWith(["--no-pager", "log", "main", "--pretty=format:%H %at %s"], {
+            ignoreReturnCode: true,
+        });
         expect(mockInfo).toHaveBeenCalledWith("");
         expect(commits).toEqual([
             { sha: "sha1", unixTime: 1700000002, message: "fix: second part" },
@@ -86,9 +79,11 @@ describe("listCommits", () => {
     });
 
     test("returns an empty array when git log produces no stdout even with a non-zero exit code", async () => {
-        mockExec.mockResolvedValueOnce(128);
+        const mockInfo = jest.fn<(message: string) => void>();
+        const logger: Logger = { info: mockInfo, warning: jest.fn(), error: jest.fn() };
+        mockExecGit.mockResolvedValueOnce({ exitCode: 128, stdout: "", stderr: "" });
 
-        const commits = await listCommits(createConfig());
+        const commits = await listCommits(createConfig(), logger);
 
         expect(commits).toEqual([]);
         expect(mockInfo).toHaveBeenCalledWith("");

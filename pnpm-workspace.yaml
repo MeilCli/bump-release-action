@@ -1,3 +1,5 @@
+packages:
+  - 'packages/*'
 allowBuilds:
   unrs-resolver: false
 minimumReleaseAge: 10080

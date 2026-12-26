@@ -1,35 +1,27 @@
 {
     "name": "bump-release-action",
     "version": "1.0.5",
+    "private": true,
     "description": "",
-    "main": "lib/main.js",
     "type": "module",
     "scripts": {
-        "build": "tsc",
-        "pack": "ncc build",
+        "build": "pnpm -r run build",
+        "pack": "pnpm --filter @meilcli/bump-release-action run pack",
         "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest",
-        "lint": "eslint \"src/**/*.ts\" \"__test__/**/*.ts\"",
-        "lint:report": "eslint --output-file eslint_report.json --format json \"src/**/*.ts\" \"__test__/**/*.ts\"",
+        "lint": "eslint \"packages/*/src/**/*.ts\" \"packages/*/__test__/**/*.ts\"",
+        "lint:report": "eslint --output-file eslint_report.json --format json \"packages/*/src/**/*.ts\" \"packages/*/__test__/**/*.ts\"",
         "test:hooks": "node --test .agents/hooks/*.test.mjs",
         "check": "pnpm run build && pnpm run lint && pnpm run test && pnpm run test:hooks"
     },
     "keywords": [],
     "author": "",
     "license": "MIT",
-    "dependencies": {
-        "@actions/core": "3.0.1",
-        "@actions/exec": "3.0.0",
-        "@actions/github": "9.1.1",
-        "js-yaml": "5.6.0",
-        "semver": "7.8.6"
-    },
     "devDependencies": {
         "@eslint/eslintrc": "3.3.7",
         "@eslint/js": "10.0.1",
         "@jest/globals": "30.5.2",
         "@types/jest": "30.0.0",
         "@types/node": "25.9.13",
-        "@types/semver": "7.8.0",
         "@typescript-eslint/eslint-plugin": "8.75.0",
         "@typescript-eslint/parser": "8.76.0",
         "@vercel/ncc": "0.45.1",
@@ -48,7 +40,7 @@
     "jest": {
         "clearMocks": true,
         "collectCoverageFrom": [
-            "src/**/*.ts"
+            "packages/*/src/**/*.ts"
         ],
         "extensionsToTreatAsEsm": [
             ".ts"
@@ -58,18 +50,20 @@
             "ts"
         ],
         "moduleNameMapper": {
+            "^@meilcli/bump-release-core$": "<rootDir>/packages/core/src/index.ts",
             "^(\\.{1,2}/.*)\\.js$": "$1"
         },
         "testEnvironment": "node",
         "testMatch": [
-            "**/*.test.ts"
+            "<rootDir>/packages/*/__test__/**/*.test.ts"
         ],
         "testRunner": "jest-circus/runner",
         "transform": {
             "^.+\\.ts$": [
                 "ts-jest",
                 {
-                    "useESM": true
+                    "useESM": true,
+                    "tsconfig": "tsconfig.eslint.json"
                 }
             ]
         },

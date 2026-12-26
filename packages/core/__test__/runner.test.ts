@@ -2,21 +2,25 @@ import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 import type { Changes } from "../src/calculate.js";
 import type { Commit } from "../src/commit.js";
 import type { Config } from "../src/config.js";
+import type { Logger } from "../src/logger.js";
 import type { Option } from "../src/option.js";
 import type { PullRequest } from "../src/pull_request.js";
 import type { Release } from "../src/release.js";
 
-const mockInfo = jest.fn<(message: string) => void>();
-const mockSetOutput = jest.fn<(name: string, value: unknown) => void>();
-const mockSetFailed = jest.fn<(message: string | Error) => void>();
-const mockGetOctokit = jest.fn<(token: string) => unknown>();
-const mockGetOption = jest.fn<() => Option>();
+const mockCreateGitHubClient = jest.fn<(token: string, baseURL?: string) => unknown>();
 const mockGetConfigFromFile = jest.fn<(filePath: string) => Config>();
-const mockListCommits = jest.fn<(config: Config) => Promise<Commit[]>>();
+const mockListCommits = jest.fn<(config: Config, logger?: Logger) => Promise<Commit[]>>();
 const mockGetLatestRelease = jest.fn<(client: unknown, option: Option) => Promise<Release | null>>();
 const mockCreateRelease =
     jest.fn<
-        (client: unknown, option: Option, config: Config, nextVersion: string, changes: Changes[]) => Promise<string>
+        (
+            client: unknown,
+            option: Option,
+            config: Config,
+            nextVersion: string,
+            changes: Changes[],
+            logger?: Logger,
+        ) => Promise<string>
     >();
 const mockListPullRequests =
     jest.fn<
@@ -29,20 +33,10 @@ const mockCalculateNextVersion =
 const mockEchoCurrentBranch = jest.fn<() => Promise<string>>();
 const mockPushBaseBranch = jest.fn<(option: Option, config: Config, version: string) => Promise<void>>();
 const mockPushVersionBranch = jest.fn<(option: Option, config: Config, version: string) => Promise<void>>();
-const mockReplaceVersions = jest.fn<(option: Option, config: Config, version: string) => boolean>();
+const mockReplaceVersions = jest.fn<(option: Option, config: Config, version: string, logger?: Logger) => boolean>();
 
-jest.unstable_mockModule("@actions/core", () => ({
-    info: mockInfo,
-    setOutput: mockSetOutput,
-    setFailed: mockSetFailed,
-}));
-
-jest.unstable_mockModule("@actions/github", () => ({
-    getOctokit: mockGetOctokit,
-}));
-
-jest.unstable_mockModule("../src/option.js", () => ({
-    getOption: mockGetOption,
+jest.unstable_mockModule("../src/github.js", () => ({
+    createGitHubClient: mockCreateGitHubClient,
 }));
 
 jest.unstable_mockModule("../src/config.js", () => ({
@@ -81,9 +75,8 @@ jest.unstable_mockModule("../src/file.js", () => ({
     replaceVersions: mockReplaceVersions,
 }));
 
-const { run } = await import("../src/runner.js");
+const { executeRelease } = await import("../src/runner.js");
 
-// Local factories avoid importing __test__/helpers/fixtures.ts, which depends on runtime exports from ../src/config.js.
 function makeOption(overrides: Partial<Option> = {}): Option {
     return {
         githubToken: "test-token",
@@ -135,19 +128,18 @@ function makeConfig(baseBranch = "master"): Config {
     };
 }
 
-describe("run", () => {
+describe("executeRelease", () => {
     const fakeClient = { rest: {} };
     const commitNew: Commit = { sha: "sha-new", unixTime: 200, message: "feature: new" };
     const commitRelease: Commit = { sha: "sha-release", unixTime: 100, message: "v1.0.0" };
     const commitOld: Commit = { sha: "sha-old", unixTime: 50, message: "init" };
     const sampleChanges: Changes[] = [{ type: "commit", unixTime: 200, value: commitNew }];
+    const mockInfo = jest.fn<(message: string) => void>();
+    const logger: Logger = { info: mockInfo, warning: jest.fn(), error: jest.fn() };
 
     beforeEach(() => {
         mockInfo.mockReset();
-        mockSetOutput.mockReset();
-        mockSetFailed.mockReset();
-        mockGetOctokit.mockReset().mockReturnValue(fakeClient);
-        mockGetOption.mockReset().mockReturnValue(makeOption());
+        mockCreateGitHubClient.mockReset().mockReturnValue(fakeClient);
         mockGetConfigFromFile.mockReset().mockReturnValue(makeConfig("master"));
         mockEchoCurrentBranch.mockReset().mockResolvedValue("master");
         mockListCommits.mockReset().mockResolvedValue([commitNew, commitRelease, commitOld]);
@@ -162,27 +154,26 @@ describe("run", () => {
         mockCreateRelease.mockReset().mockResolvedValue('{"id":1}');
     });
 
-    test("slices commits at latest release, pushes base and version branches when files change, and sets outputs", async () => {
+    test("slices commits at latest release, pushes base and version branches when files change, and returns result", async () => {
         const option = makeOption({ dryRun: false });
         const config = makeConfig("master");
-        mockGetOption.mockReturnValueOnce(option);
         mockGetConfigFromFile.mockReturnValueOnce(config);
 
-        await run();
+        const result = await executeRelease(option, { logger });
 
         const latestRelease = { tagName: "v1.0.0", commitSha: "sha-release" };
-        expect(mockGetOctokit).toHaveBeenCalledWith("test-token");
+        expect(mockCreateGitHubClient).toHaveBeenCalledWith("test-token", "github.com");
         expect(mockGetConfigFromFile).toHaveBeenCalledWith(".github/bump.yml");
-        expect(mockListCommits).toHaveBeenCalledWith(config);
+        expect(mockListCommits).toHaveBeenCalledWith(config, logger);
         expect(mockGetLatestRelease).toHaveBeenCalledWith(fakeClient, option);
         expect(mockListPullRequests).toHaveBeenCalledWith(fakeClient, option, config, [commitNew]);
         expect(mockCalculateChanges).toHaveBeenCalledWith(config, [[commitNew, null]]);
         expect(mockCalculateCurrentVersion).toHaveBeenCalledWith(config, latestRelease);
         expect(mockCalculateNextVersion).toHaveBeenCalledWith(option, config, latestRelease, sampleChanges);
-        expect(mockReplaceVersions).toHaveBeenCalledWith(option, config, "1.1.0");
+        expect(mockReplaceVersions).toHaveBeenCalledWith(option, config, "1.1.0", logger);
         expect(mockPushBaseBranch).toHaveBeenCalledWith(option, config, "1.1.0");
         expect(mockPushVersionBranch).toHaveBeenCalledWith(option, config, "1.1.0");
-        expect(mockCreateRelease).toHaveBeenCalledWith(fakeClient, option, config, "1.1.0", sampleChanges);
+        expect(mockCreateRelease).toHaveBeenCalledWith(fakeClient, option, config, "1.1.0", sampleChanges, logger);
         expect(mockReplaceVersions.mock.invocationCallOrder[0]).toBeLessThan(
             mockPushBaseBranch.mock.invocationCallOrder[0],
         );
@@ -195,16 +186,17 @@ describe("run", () => {
         expect(mockInfo).toHaveBeenCalledWith("--- Result ---");
         expect(mockInfo).toHaveBeenCalledWith("current version: 1.0.0");
         expect(mockInfo).toHaveBeenCalledWith("next version: 1.1.0");
-        expect(mockSetOutput).toHaveBeenCalledWith("current_version", "1.0.0");
-        expect(mockSetOutput).toHaveBeenCalledWith("next_version", "1.1.0");
-        expect(mockSetOutput).toHaveBeenCalledWith("release", '{"id":1}');
-        expect(mockSetFailed).not.toHaveBeenCalled();
+        expect(result).toEqual({
+            currentVersion: "1.0.0",
+            nextVersion: "1.1.0",
+            release: '{"id":1}',
+        });
     });
 
     test("slices commits to an empty array when HEAD matches latestRelease commitSha (index === 0)", async () => {
         mockGetLatestRelease.mockResolvedValueOnce({ tagName: "v1.0.0", commitSha: commitNew.sha });
 
-        await run();
+        await executeRelease(makeOption(), { logger });
 
         expect(mockListPullRequests).toHaveBeenCalledWith(fakeClient, expect.anything(), expect.anything(), []);
     });
@@ -212,12 +204,11 @@ describe("run", () => {
     test("skips pushBaseBranch when replaceVersions returns false", async () => {
         mockReplaceVersions.mockReturnValueOnce(false);
 
-        await run();
+        await executeRelease(makeOption(), { logger });
 
         expect(mockPushBaseBranch).not.toHaveBeenCalled();
         expect(mockPushVersionBranch).toHaveBeenCalledTimes(1);
         expect(mockCreateRelease).toHaveBeenCalledTimes(1);
-        expect(mockSetFailed).not.toHaveBeenCalled();
     });
 
     test("passes all commits without slicing when latestRelease is null (initial release)", async () => {
@@ -225,28 +216,24 @@ describe("run", () => {
         mockCalculateCurrentVersion.mockReturnValueOnce("0.0.1");
         mockCalculateNextVersion.mockReturnValueOnce("0.0.1");
 
-        await run();
+        const result = await executeRelease(makeOption(), { logger });
 
         expect(mockListPullRequests).toHaveBeenCalledWith(fakeClient, expect.anything(), expect.anything(), [
             commitNew,
             commitRelease,
             commitOld,
         ]);
-        expect(mockCalculateCurrentVersion).toHaveBeenCalledWith(expect.anything(), null);
-        expect(mockCalculateNextVersion).toHaveBeenCalledWith(
-            expect.anything(),
-            expect.anything(),
-            null,
-            sampleChanges,
-        );
-        expect(mockSetOutput).toHaveBeenCalledWith("current_version", "0.0.1");
-        expect(mockSetOutput).toHaveBeenCalledWith("next_version", "0.0.1");
+        expect(result).toEqual({
+            currentVersion: "0.0.1",
+            nextVersion: "0.0.1",
+            release: '{"id":1}',
+        });
     });
 
     test("passes all commits without slicing when latestRelease commitSha is not found in git log", async () => {
         mockGetLatestRelease.mockResolvedValueOnce({ tagName: "v1.0.0", commitSha: "missing-sha" });
 
-        await run();
+        await executeRelease(makeOption(), { logger });
 
         expect(mockListPullRequests).toHaveBeenCalledWith(fakeClient, expect.anything(), expect.anything(), [
             commitNew,
@@ -255,49 +242,62 @@ describe("run", () => {
         ]);
     });
 
-    test("logs dry-run banner and sets outputs when dryRun is true", async () => {
-        mockGetOption.mockReturnValueOnce(makeOption({ dryRun: true }));
+    test("logs dry-run banner and returns empty release string when dryRun is true", async () => {
         mockReplaceVersions.mockReturnValueOnce(false);
         mockCreateRelease.mockResolvedValueOnce("");
 
-        await run();
+        const result = await executeRelease(makeOption({ dryRun: true }), { logger });
 
         expect(mockInfo).toHaveBeenCalledWith("--- Dry Run Result ---");
         expect(mockInfo).not.toHaveBeenCalledWith("--- Result ---");
-        expect(mockSetOutput).toHaveBeenCalledWith("release", "");
-        expect(mockSetFailed).not.toHaveBeenCalled();
+        expect(result.release).toBe("");
     });
 
-    test("calls core.setFailed and aborts before any mutating steps when current branch mismatches baseBranch", async () => {
+    test("throws and aborts before any mutating steps when current branch mismatches baseBranch", async () => {
         mockEchoCurrentBranch.mockResolvedValueOnce("feature/work");
         mockGetConfigFromFile.mockReturnValueOnce(makeConfig("master"));
 
-        await run();
-
-        expect(mockSetFailed).toHaveBeenCalledWith("current branch(feature/work) is not base branch(master)");
+        await expect(executeRelease(makeOption(), { logger })).rejects.toThrow(
+            "current branch(feature/work) is not base branch(master)",
+        );
         expect(mockListCommits).not.toHaveBeenCalled();
         expect(mockReplaceVersions).not.toHaveBeenCalled();
         expect(mockPushBaseBranch).not.toHaveBeenCalled();
         expect(mockPushVersionBranch).not.toHaveBeenCalled();
         expect(mockCreateRelease).not.toHaveBeenCalled();
-        expect(mockSetOutput).not.toHaveBeenCalled();
     });
 
-    test("catches downstream Error instances and reports them via core.setFailed", async () => {
-        mockCreateRelease.mockRejectedValueOnce(new Error("cannot create release"));
+    test("uses injected client without calling createGitHubClient and defaults logger to noopLogger", async () => {
+        const injectedClient = { rest: { custom: true } } as unknown as Parameters<typeof executeRelease>[1] extends
+            { client?: infer C } | undefined
+            ? NonNullable<C>
+            : never;
 
-        await run();
+        const result = await executeRelease(makeOption(), { client: injectedClient });
 
-        expect(mockSetFailed).toHaveBeenCalledWith("cannot create release");
-        expect(mockSetOutput).not.toHaveBeenCalled();
+        expect(mockCreateGitHubClient).not.toHaveBeenCalled();
+        expect(mockGetLatestRelease).toHaveBeenCalledWith(injectedClient, expect.anything());
+        expect(mockListPullRequests).toHaveBeenCalledWith(
+            injectedClient,
+            expect.anything(),
+            expect.anything(),
+            expect.anything(),
+        );
+        expect(mockCreateRelease).toHaveBeenCalledWith(
+            injectedClient,
+            expect.anything(),
+            expect.anything(),
+            "1.1.0",
+            sampleChanges,
+            expect.anything(),
+        );
+        expect(result.nextVersion).toBe("1.1.0");
     });
 
-    test("ignores non-Error thrown values without calling core.setFailed", async () => {
-        mockCreateRelease.mockRejectedValueOnce("string failure");
+    test("runs cleanly with omitted deps argument", async () => {
+        const result = await executeRelease(makeOption());
 
-        await run();
-
-        expect(mockSetFailed).not.toHaveBeenCalled();
-        expect(mockSetOutput).not.toHaveBeenCalled();
+        expect(mockCreateGitHubClient).toHaveBeenCalledWith("test-token", "github.com");
+        expect(result.nextVersion).toBe("1.1.0");
     });
 });

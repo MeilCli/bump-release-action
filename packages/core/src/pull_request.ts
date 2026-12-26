@@ -1,4 +1,4 @@
-import { GitHub } from "@actions/github/lib/utils";
+import { GitHubClient } from "./github.js";
 import { Option } from "./option.js";
 import { Config } from "./config.js";
 import { Commit } from "./commit.js";
@@ -38,7 +38,7 @@ declare type PullsListCommitsResponseData = {
 };
 
 export async function listPullRequests(
-    client: InstanceType<typeof GitHub>,
+    client: GitHubClient,
     option: Option,
     config: Config,
     commits: Commit[],
@@ -137,12 +137,7 @@ export async function listPullRequests(
     return result;
 }
 
-async function listCommits(
-    client: InstanceType<typeof GitHub>,
-    owner: string,
-    repository: string,
-    number: number,
-): Promise<Commit[]> {
+async function listCommits(client: GitHubClient, owner: string, repository: string, number: number): Promise<Commit[]> {
     let commits: Commit[] = [];
 
     const selector: (data: PullsListCommitsResponseData) => Commit = (data) => {

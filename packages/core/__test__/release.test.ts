@@ -1,17 +1,22 @@
 import { describe, expect, jest, test } from "@jest/globals";
-import type { GitHub } from "@actions/github/lib/utils";
+import type { GitHubClient } from "../src/github.js";
 import type { Config, ConfigCategory, ConfigReleaseCommitNoteReplacer } from "../src/config.js";
+import type { Logger } from "../src/logger.js";
+import { createRelease, createReleaseBody, getLatestRelease } from "../src/release.js";
 import type { ReleaseSortBy, ReleaseSortDirection } from "../src/release.js";
+import { createCommitChange, createConfig, createOption, createPullRequestChange } from "./helpers/fixtures.js";
 
-const mockInfo = jest.fn<(message: string) => void>();
-
-jest.unstable_mockModule("@actions/core", () => ({
-    info: mockInfo,
-}));
-
-const { createCommitChange, createConfig, createOption, createPullRequestChange } =
-    await import("./helpers/fixtures.js");
-const { createRelease, createReleaseBody, getLatestRelease } = await import("../src/release.js");
+function createMockLogger(): { logger: Logger; mockInfo: jest.Mock<(message: string) => void> } {
+    const mockInfo = jest.fn<(message: string) => void>();
+    return {
+        logger: {
+            info: mockInfo,
+            warning: jest.fn(),
+            error: jest.fn(),
+        },
+        mockInfo,
+    };
+}
 
 function createDefaultCategories(): ConfigCategory[] {
     return [
@@ -84,7 +89,7 @@ function createMockClient() {
                 getRef: getRefMock,
             },
         },
-    } as unknown as InstanceType<typeof GitHub>;
+    } as unknown as GitHubClient;
 
     return { client, getLatestReleaseMock, createReleaseMock, getRefMock };
 }
@@ -403,6 +408,7 @@ describe("getLatestRelease", () => {
 describe("createRelease", () => {
     test("logs release details, skips API call, and returns empty string when dryRun is true", async () => {
         const { client, createReleaseMock } = createMockClient();
+        const { logger, mockInfo } = createMockLogger();
         const option = createOption({ dryRun: true, draft: true, preRelease: true });
         const config = createConfig({
             release: {
@@ -414,7 +420,7 @@ describe("createRelease", () => {
             },
         });
 
-        const result = await createRelease(client, option, config, "2.0.0", []);
+        const result = await createRelease(client, option, config, "2.0.0", [], logger);
 
         expect(result).toBe("");
         expect(createReleaseMock).not.toHaveBeenCalled();
