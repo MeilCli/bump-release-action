@@ -7,7 +7,7 @@
     "main": "./lib/main.js",
     "scripts": {
         "build": "tsc -p tsconfig.json",
-        "pack": "ncc build lib/main.js -o ../../dist"
+        "pack": "tsdown"
     },
     "license": "MIT",
     "dependencies": {

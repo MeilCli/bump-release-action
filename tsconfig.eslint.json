@@ -7,6 +7,6 @@
             "@meilcli/bump-release-core": ["./packages/core/src/index.ts"]
         }
     },
-    "include": ["packages/*/src/**/*.ts", "packages/*/__test__/**/*.ts", "eslint.config.mjs"],
+    "include": ["packages/*/src/**/*.ts", "packages/*/__test__/**/*.ts", "packages/*/tsdown.config.ts", "eslint.config.mjs"],
     "exclude": ["node_modules", "packages/*/lib", "packages/*/dist"]
 }
