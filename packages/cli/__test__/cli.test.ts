@@ -1,8 +1,6 @@
 import * as fs from "node:fs";
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 import type {
-    ExecGitOptions,
-    ExecGitResult,
     Option,
     RunDependencies,
     RunResult,
@@ -15,14 +13,16 @@ const mockExecuteRelease = jest.fn<(option: Option, deps?: RunDependencies) => P
 const mockCalculateVersionSummary = jest.fn<(option: Option, deps?: RunDependencies) => Promise<VersionSummary>>();
 const mockValidateConfigAndFiles = jest.fn<(configPath: string, options?: ValidateOptions) => ValidationResult>();
 const mockFormatValidationResult = jest.fn<(result: ValidationResult) => string[]>();
-const mockExecGit = jest.fn<(args: string[], options?: ExecGitOptions) => Promise<ExecGitResult>>();
+const mockGetGitRemoteOriginUrl = jest.fn<() => Promise<string | null>>();
+const mockGetGitConfigUserValue = jest.fn<(key: "user.name" | "user.email") => Promise<string | null>>();
 
 jest.unstable_mockModule("@meilcli/bump-release-core", () => ({
     executeRelease: mockExecuteRelease,
     calculateVersionSummary: mockCalculateVersionSummary,
     validateConfigAndFiles: mockValidateConfigAndFiles,
     formatValidationResult: mockFormatValidationResult,
-    execGit: mockExecGit,
+    getGitRemoteOriginUrl: mockGetGitRemoteOriginUrl,
+    getGitConfigUserValue: mockGetGitConfigUserValue,
     versionList: ["major", "minor", "patch"],
     releaseModeList: ["create", "update", "upsert"],
 }));
@@ -49,7 +49,8 @@ describe("runCli", () => {
         mockCalculateVersionSummary.mockReset();
         mockValidateConfigAndFiles.mockReset();
         mockFormatValidationResult.mockReset();
-        mockExecGit.mockReset().mockResolvedValue({ exitCode: 1, stdout: "", stderr: "" });
+        mockGetGitRemoteOriginUrl.mockReset().mockResolvedValue(null);
+        mockGetGitConfigUserValue.mockReset().mockResolvedValue(null);
     });
 
     test("prints help text and returns 0 on --help", async () => {
@@ -90,7 +91,8 @@ describe("runCli", () => {
         expect(mockValidateConfigAndFiles).toHaveBeenCalledWith(".github/bump.yml", { expectedVersion: "1.2.3" });
         expect(passCapture.stdoutLines).toEqual(["Validation passed"]);
         expect(passCapture.stderrLines).toEqual([]);
-        expect(mockExecGit).not.toHaveBeenCalled();
+        expect(mockGetGitRemoteOriginUrl).not.toHaveBeenCalled();
+        expect(mockGetGitConfigUserValue).not.toHaveBeenCalled();
 
         mockValidateConfigAndFiles.mockReturnValueOnce(passing);
         const passJsonCapture = createCaptureIo({});
@@ -185,7 +187,8 @@ describe("runCli", () => {
         const code = await runCli(["release", "--release-version", "2.0.0", "--skip-branch-check", "--json"], io);
 
         expect(code).toBe(0);
-        expect(mockExecGit).not.toHaveBeenCalled();
+        expect(mockGetGitRemoteOriginUrl).not.toHaveBeenCalled();
+        expect(mockGetGitConfigUserValue).not.toHaveBeenCalled();
         expect(mockExecuteRelease).toHaveBeenCalledWith(
             expect.objectContaining({
                 commitUser: "github-action",
@@ -227,7 +230,8 @@ describe("runCli", () => {
                 skipAllCapture.io,
             ),
         ).toBe(0);
-        expect(mockExecGit).not.toHaveBeenCalled();
+        expect(mockGetGitRemoteOriginUrl).not.toHaveBeenCalled();
+        expect(mockGetGitConfigUserValue).not.toHaveBeenCalled();
         expect(mockExecuteRelease).toHaveBeenLastCalledWith(
             expect.objectContaining({
                 version: "3.0.0",
@@ -241,11 +245,12 @@ describe("runCli", () => {
 
         const skipPushOnlyCapture = createCaptureIo(env);
         expect(await runCli(["run", "--skip-git-push"], skipPushOnlyCapture.io)).toBe(0);
-        expect(mockExecGit).not.toHaveBeenCalled();
+        expect(mockGetGitRemoteOriginUrl).not.toHaveBeenCalled();
+        expect(mockGetGitConfigUserValue).not.toHaveBeenCalled();
 
         const partialSkipCapture = createCaptureIo(env);
         expect(await runCli(["run", "--skip-release"], partialSkipCapture.io)).toBe(0);
-        expect(mockExecGit).toHaveBeenCalledWith(["config", "--get", "user.name"], { ignoreReturnCode: true });
+        expect(mockGetGitConfigUserValue).toHaveBeenCalledWith("user.name");
         expect(mockExecuteRelease).toHaveBeenLastCalledWith(
             expect.objectContaining({
                 version: null,
@@ -273,7 +278,8 @@ describe("runCli", () => {
         );
 
         expect(code).toBe(0);
-        expect(mockExecGit).not.toHaveBeenCalled();
+        expect(mockGetGitRemoteOriginUrl).not.toHaveBeenCalled();
+        expect(mockGetGitConfigUserValue).not.toHaveBeenCalled();
         expect(mockExecuteRelease).toHaveBeenCalledWith(
             expect.objectContaining({
                 releaseMode: "update",
@@ -314,7 +320,8 @@ describe("runCli", () => {
             }),
         );
         expect(mockExecuteRelease).not.toHaveBeenCalled();
-        expect(mockExecGit).not.toHaveBeenCalled();
+        expect(mockGetGitRemoteOriginUrl).not.toHaveBeenCalled();
+        expect(mockGetGitConfigUserValue).not.toHaveBeenCalled();
 
         const jsonCapture = createCaptureIo(env);
         expect(await runCli(["version", "--release-version", "4.0.0", "--json"], jsonCapture.io)).toBe(0);

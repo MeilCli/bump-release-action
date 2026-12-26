@@ -15,7 +15,35 @@ export interface ExecGitResult {
 const DEFAULT_MAX_BUFFER = 64 * 1024 * 1024;
 
 export function sanitizeGitSecrets(text: string): string {
-    return text.replace(/x-access-token:[^@\s]+@/g, "x-access-token:***@");
+    const prefix = "x-access-token:";
+    let result = "";
+    let cursor = 0;
+
+    while (cursor < text.length) {
+        const start = text.indexOf(prefix, cursor);
+        if (start < 0) {
+            result += text.slice(cursor);
+            break;
+        }
+        const tokenStart = start + prefix.length;
+        let end = tokenStart;
+        while (end < text.length) {
+            const ch = text[end];
+            if (ch === "@" || ch === " " || ch === "\t" || ch === "\r" || ch === "\n" || ch === "\f" || ch === "\v") {
+                break;
+            }
+            end++;
+        }
+        if (end > tokenStart && end < text.length && text[end] === "@") {
+            result += `${text.slice(cursor, tokenStart)}***@`;
+            cursor = end + 1;
+        } else {
+            result += text.slice(cursor, end);
+            cursor = end;
+        }
+    }
+
+    return result;
 }
 
 export function execGit(args: string[], options: ExecGitOptions = {}): Promise<ExecGitResult> {

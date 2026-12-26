@@ -1,7 +1,8 @@
 export * from "./calculate.js";
 export * from "./commit.js";
 export * from "./config.js";
-export * from "./exec.js";
+export { sanitizeGitSecrets } from "./exec.js";
+export type { ExecGitOptions, ExecGitResult } from "./exec.js";
 export * from "./file.js";
 export * from "./git.js";
 export * from "./git_api.js";

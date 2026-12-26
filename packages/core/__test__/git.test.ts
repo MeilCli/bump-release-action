@@ -8,17 +8,73 @@ jest.unstable_mockModule("../src/exec.js", () => ({
 }));
 
 const { createConfig, createOption } = await import("./helpers/fixtures.js");
-const { checkoutBranch, checkoutTargetBranch, echoCurrentBranch, pushBaseBranch, pushVersionBranch } =
-    await import("../src/git.js");
+const {
+    checkoutBranch,
+    checkoutTargetBranch,
+    echoCurrentBranch,
+    getGitConfigUserValue,
+    getGitRemoteOriginUrl,
+    pushBaseBranch,
+    pushVersionBranch,
+} = await import("../src/git.js");
 
 function executedArgLists(): string[][] {
     return mockExecGit.mock.calls.map(([args]) => args);
 }
 
+const INVALID_BRANCH_NAMES = [
+    "",
+    "-main",
+    "--upload-pack=evil",
+    "bad branch",
+    "main\tfoo",
+    "main\x00",
+    "main\x1f",
+    "main\x7f",
+];
+
 describe("git", () => {
     beforeEach(() => {
         mockExecGit.mockReset();
         mockExecGit.mockResolvedValue({ exitCode: 0, stdout: "", stderr: "" });
+    });
+
+    describe("getGitRemoteOriginUrl", () => {
+        test("returns trimmed remote origin URL on success and null on non-zero exit code", async () => {
+            mockExecGit.mockResolvedValueOnce({
+                exitCode: 0,
+                stdout: "  https://github.com/MeilCli/bump-release-action.git \n",
+                stderr: "",
+            });
+
+            await expect(getGitRemoteOriginUrl()).resolves.toBe("https://github.com/MeilCli/bump-release-action.git");
+            expect(mockExecGit).toHaveBeenCalledWith(["remote", "get-url", "origin"], { ignoreReturnCode: true });
+
+            mockExecGit.mockResolvedValueOnce({ exitCode: 2, stdout: "", stderr: "error: No such remote 'origin'" });
+            await expect(getGitRemoteOriginUrl()).resolves.toBeNull();
+        });
+    });
+
+    describe("getGitConfigUserValue", () => {
+        test("returns trimmed user.name and user.email values and null on non-zero exit code", async () => {
+            mockExecGit.mockResolvedValueOnce({ exitCode: 0, stdout: "  Octocat \n", stderr: "" });
+            await expect(getGitConfigUserValue("user.name")).resolves.toBe("Octocat");
+            expect(mockExecGit).toHaveBeenCalledWith(["config", "--get", "user.name"], { ignoreReturnCode: true });
+
+            mockExecGit.mockResolvedValueOnce({ exitCode: 0, stdout: "  octo@example.com \n", stderr: "" });
+            await expect(getGitConfigUserValue("user.email")).resolves.toBe("octo@example.com");
+            expect(mockExecGit).toHaveBeenCalledWith(["config", "--get", "user.email"], { ignoreReturnCode: true });
+
+            mockExecGit.mockResolvedValueOnce({ exitCode: 1, stdout: "", stderr: "" });
+            await expect(getGitConfigUserValue("user.email")).resolves.toBeNull();
+        });
+
+        test("rejects unsupported runtime git config keys without invoking git", async () => {
+            await expect(getGitConfigUserValue("core.editor" as unknown as "user.name")).rejects.toThrow(
+                "unsupported git config key",
+            );
+            expect(mockExecGit).not.toHaveBeenCalled();
+        });
     });
 
     describe("echoCurrentBranch", () => {
@@ -50,6 +106,12 @@ describe("git", () => {
 
             expect(executedArgLists()).toEqual([["checkout", "master"]]);
         });
+
+        test.each(INVALID_BRANCH_NAMES)("rejects invalid branch name %j before invoking git", async (invalidBranch) => {
+            await expect(checkoutBranch(invalidBranch, false)).rejects.toThrow("invalid branch name");
+            await expect(checkoutBranch(invalidBranch, true)).rejects.toThrow("invalid branch name");
+            expect(mockExecGit).not.toHaveBeenCalled();
+        });
     });
 
     describe("checkoutTargetBranch", () => {
@@ -73,6 +135,12 @@ describe("git", () => {
                 expect(executedArgLists()).toEqual([["checkout", "v1"]]);
             },
         );
+
+        test.each(INVALID_BRANCH_NAMES)("rejects invalid branch name %j before invoking git", async (invalidBranch) => {
+            await expect(checkoutTargetBranch(invalidBranch, true, true)).rejects.toThrow("invalid branch name");
+            await expect(checkoutTargetBranch(invalidBranch, false, false)).rejects.toThrow("invalid branch name");
+            expect(mockExecGit).not.toHaveBeenCalled();
+        });
     });
 
     describe("pushBaseBranch", () => {
@@ -111,16 +179,47 @@ describe("git", () => {
             await pushBaseBranch(option, config, "2.1.0");
 
             expect(executedArgLists()).toEqual([
-                ["config", "--local", "user.name", "release-bot"],
-                ["config", "--local", "user.email", "bot@example.com"],
+                ["config", "--local", "--", "user.name", "release-bot"],
+                ["config", "--local", "--", "user.email", "bot@example.com"],
                 ["config", "pull.ff", "only"],
                 ["checkout", "main"],
-                ["pull", "origin", "main"],
+                ["pull", "origin", "refs/heads/main"],
                 ["add", "--", "package.json"],
                 ["add", "--", "version.txt"],
                 ["commit", "--no-edit", "-m", "v2.1.0-release"],
                 ["push", "https://x-access-token:dummy-token@git.example.com/owner/repo.git", "HEAD:main"],
             ]);
+        });
+
+        test("does not double-prefix refs/heads/ when baseBranch already starts with refs/heads/", async () => {
+            const option = createOption({
+                dryRun: false,
+                githubToken: "dummy-token",
+                baseURL: "github.com",
+                repository: "owner/repo",
+            });
+            const config = createConfig({
+                branch: { baseBranch: "refs/heads/main" },
+                files: [{ filePath: "package.json", line: 3, start: undefined }],
+            });
+
+            await pushBaseBranch(option, config, "1.0.1");
+
+            expect(executedArgLists()).toContainEqual(["checkout", "refs/heads/main"]);
+            expect(executedArgLists()).toContainEqual(["pull", "origin", "refs/heads/main"]);
+            expect(executedArgLists()).toContainEqual([
+                "push",
+                "https://x-access-token:dummy-token@github.com/owner/repo.git",
+                "HEAD:refs/heads/main",
+            ]);
+        });
+
+        test.each(INVALID_BRANCH_NAMES)("rejects invalid baseBranch %j before invoking git", async (invalidBranch) => {
+            const option = createOption({ dryRun: false });
+            await expect(
+                pushBaseBranch(option, createConfig({ branch: { baseBranch: invalidBranch } }), "1.0.1"),
+            ).rejects.toThrow("invalid branch name");
+            expect(mockExecGit).not.toHaveBeenCalled();
         });
 
         test("uses bare version as commit message when commit prefix and postfix are undefined", async () => {
@@ -195,8 +294,8 @@ describe("git", () => {
             await pushVersionBranch(option, config, "2.3.4");
 
             expect(executedArgLists()).toEqual([
-                ["config", "--local", "user.name", "bot"],
-                ["config", "--local", "user.email", "bot@example.com"],
+                ["config", "--local", "--", "user.name", "bot"],
+                ["config", "--local", "--", "user.email", "bot@example.com"],
                 ["fetch", "-p"],
                 ["branch", "-r"],
                 ["branch"],
@@ -289,8 +388,8 @@ describe("git", () => {
             await pushVersionBranch(option, config, "2.3.4");
 
             expect(executedArgLists()).toEqual([
-                ["config", "--local", "user.name", "github-action"],
-                ["config", "--local", "user.email", "github-action@example.com"],
+                ["config", "--local", "--", "user.name", "github-action"],
+                ["config", "--local", "--", "user.email", "github-action@example.com"],
                 ["fetch", "-p"],
                 ["branch", "-r"],
                 ["branch"],
@@ -330,8 +429,8 @@ describe("git", () => {
             await pushVersionBranch(option, config, "2.3.4");
 
             expect(executedArgLists()).toEqual([
-                ["config", "--local", "user.name", "github-action"],
-                ["config", "--local", "user.email", "github-action@example.com"],
+                ["config", "--local", "--", "user.name", "github-action"],
+                ["config", "--local", "--", "user.email", "github-action@example.com"],
                 ["fetch", "-p"],
                 ["branch", "-r"],
                 ["branch"],
@@ -421,5 +520,50 @@ describe("git", () => {
             expect(executedArgLists()).toContainEqual(["merge", "--abort"]);
             expect(executedArgLists().some((args) => args[0] === "push")).toBe(false);
         });
+
+        test.each(INVALID_BRANCH_NAMES)(
+            "rejects invalid baseBranch %j before invoking git when version branches are enabled",
+            async (invalidBranch) => {
+                const config = createConfig({
+                    branch: {
+                        baseBranch: invalidBranch,
+                        createMajorVersionBranch: true,
+                        createMinorVersionBranch: false,
+                    },
+                });
+
+                await expect(pushVersionBranch(createOption({ dryRun: false }), config, "2.3.4")).rejects.toThrow(
+                    "invalid branch name",
+                );
+                expect(mockExecGit).not.toHaveBeenCalled();
+            },
+        );
+
+        test.each([
+            { versionBranchPrefix: "-v", versionBranchPostfix: "", major: true, minor: false },
+            { versionBranchPrefix: "v", versionBranchPostfix: "\x7f", major: true, minor: false },
+            { versionBranchPrefix: "bad prefix ", versionBranchPostfix: "", major: false, minor: true },
+            { versionBranchPrefix: "v", versionBranchPostfix: "\n", major: false, minor: true },
+        ])(
+            "rejects invalid constructed version branch (prefix=$versionBranchPrefix, postfix=$versionBranchPostfix) before fetch/checkout/merge/push",
+            async ({ versionBranchPrefix, versionBranchPostfix, major, minor }) => {
+                const config = createConfig({
+                    branch: {
+                        baseBranch: "master",
+                        versionBranchPrefix,
+                        versionBranchPostfix,
+                        createMajorVersionBranch: major,
+                        createMinorVersionBranch: minor,
+                    },
+                });
+
+                await expect(pushVersionBranch(createOption({ dryRun: false }), config, "2.3.4")).rejects.toThrow(
+                    "invalid branch name",
+                );
+                expect(
+                    executedArgLists().some((args) => ["fetch", "checkout", "merge", "push"].includes(args[0])),
+                ).toBe(false);
+            },
+        );
     });
 });

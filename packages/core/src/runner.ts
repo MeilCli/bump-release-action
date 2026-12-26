@@ -80,7 +80,7 @@ async function calculateVersionSummaryWithContext(
 }
 
 function isInvalidBranchName(branch: string): boolean {
-    if (branch.startsWith("-")) {
+    if (branch.length === 0 || branch.startsWith("-")) {
         return true;
     }
     for (let i = 0; i < branch.length; i++) {

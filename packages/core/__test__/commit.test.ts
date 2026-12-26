@@ -117,6 +117,17 @@ describe("listCommits", () => {
         });
         expect(commits).toEqual([{ sha: "sha1", unixTime: 100, message: "fix: head" }]);
     });
+
+    test.each(["--upload-pack=evil", "-HEAD", ""])(
+        "rejects invalid git ref %j via explicit ref or config.branch.baseBranch without invoking git",
+        async (invalidRef) => {
+            await expect(listCommits(createConfig(), undefined, invalidRef)).rejects.toThrow("invalid git ref");
+            await expect(listCommits(createConfig({ branch: { baseBranch: invalidRef } }))).rejects.toThrow(
+                "invalid git ref",
+            );
+            expect(mockExecGit).not.toHaveBeenCalled();
+        },
+    );
 });
 
 describe("listMergeCommitBranchCommits", () => {

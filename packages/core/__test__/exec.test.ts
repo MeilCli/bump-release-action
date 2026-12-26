@@ -31,6 +31,28 @@ describe("sanitizeGitSecrets", () => {
     test("returns text unchanged when no token is present", () => {
         expect(sanitizeGitSecrets("git status --short")).toBe("git status --short");
     });
+
+    test("handles whitespace-separated prefixes, empty tokens, EOF dangling prefixes, and large inputs without @ in linear time", () => {
+        expect(sanitizeGitSecrets("x-access-token: x-access-token:secret@github.com")).toBe(
+            "x-access-token: x-access-token:***@github.com",
+        );
+        expect(sanitizeGitSecrets("x-access-token:foo\nx-access-token:secret@github.com")).toBe(
+            "x-access-token:foo\nx-access-token:***@github.com",
+        );
+        expect(sanitizeGitSecrets("x-access-token:foo\tx-access-token:secret@github.com")).toBe(
+            "x-access-token:foo\tx-access-token:***@github.com",
+        );
+        expect(sanitizeGitSecrets("https://x-access-token:@github.com/o/r.git")).toBe(
+            "https://x-access-token:@github.com/o/r.git",
+        );
+        expect(sanitizeGitSecrets("x-access-token:@x-access-token:secret@github.com")).toBe(
+            "x-access-token:@x-access-token:***@github.com",
+        );
+        expect(sanitizeGitSecrets("https://x-access-token:dangling")).toBe("https://x-access-token:dangling");
+
+        const adversarial = "x-access-token:".repeat(20000);
+        expect(sanitizeGitSecrets(adversarial)).toBe(adversarial);
+    });
 });
 
 describe("execGit", () => {

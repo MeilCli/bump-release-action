@@ -36,7 +36,16 @@ export function normalizeRepoFilePath(filePath: string, baseDir: string = proces
     if (posixInput.split("/").includes("..")) {
         throw new Error(`Invalid repository-relative file path for GitHub API commit: ${filePath}`);
     }
-    const normalized = path.posix.normalize(posixInput).replace(/^\/+/, "").replace(/\/+$/, "");
+    const rawNormalized = path.posix.normalize(posixInput);
+    let start = 0;
+    while (start < rawNormalized.length && rawNormalized.charCodeAt(start) === 47) {
+        start++;
+    }
+    let end = rawNormalized.length;
+    while (end > start && rawNormalized.charCodeAt(end - 1) === 47) {
+        end--;
+    }
+    const normalized = rawNormalized.slice(start, end);
     if (
         normalized.length === 0 ||
         normalized === "." ||
