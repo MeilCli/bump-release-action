@@ -9,7 +9,7 @@ jest.unstable_mockModule("../src/exec.js", () => ({
 }));
 
 const { createConfig } = await import("./helpers/fixtures.js");
-const { listCommits, parseCommits } = await import("../src/commit.js");
+const { listCommits, listMergeCommitBranchCommits, parseCommits } = await import("../src/commit.js");
 
 describe("parseCommits", () => {
     test("returns an empty array for empty or whitespace-only input", () => {
@@ -101,5 +101,46 @@ describe("listCommits", () => {
             ignoreReturnCode: true,
         });
         expect(commits).toEqual([{ sha: "sha1", unixTime: 100, message: "fix: head" }]);
+    });
+});
+
+describe("listMergeCommitBranchCommits", () => {
+    beforeEach(() => {
+        mockExecGit.mockReset();
+    });
+
+    test("returns branch commits for a valid 40-char merge commit SHA", async () => {
+        const sha = "a".repeat(40);
+        mockExecGit.mockResolvedValueOnce({
+            exitCode: 0,
+            stdout: "c1 100 feature: one\nc2 90 fix: two\n",
+            stderr: "",
+        });
+
+        const result = await listMergeCommitBranchCommits(sha);
+
+        expect(mockExecGit).toHaveBeenCalledWith(
+            ["--no-pager", "log", `${sha}^1..${sha}^2`, "--pretty=format:%H %at %s"],
+            { ignoreReturnCode: true },
+        );
+        expect(result).toEqual([
+            { sha: "c1", unixTime: 100, message: "feature: one" },
+            { sha: "c2", unixTime: 90, message: "fix: two" },
+        ]);
+    });
+
+    test("returns null without invoking git when SHA is not a 40-char hex string", async () => {
+        expect(await listMergeCommitBranchCommits("short-sha")).toBeNull();
+        expect(await listMergeCommitBranchCommits("--exec=evil")).toBeNull();
+        expect(mockExecGit).not.toHaveBeenCalled();
+    });
+
+    test("returns null when git exits non-zero or rejects (e.g. non-merge commit or maxBuffer error)", async () => {
+        const sha = "b".repeat(40);
+        mockExecGit.mockResolvedValueOnce({ exitCode: 128, stdout: "", stderr: "unknown revision" });
+        expect(await listMergeCommitBranchCommits(sha)).toBeNull();
+
+        mockExecGit.mockRejectedValueOnce(new Error("maxBuffer exceeded"));
+        expect(await listMergeCommitBranchCommits(sha)).toBeNull();
     });
 });

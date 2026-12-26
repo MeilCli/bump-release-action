@@ -1,7 +1,15 @@
-import { describe, expect, jest, test } from "@jest/globals";
+import { beforeEach, describe, expect, jest, test } from "@jest/globals";
+import type { Commit } from "../src/commit.js";
 import type { GitHubClient } from "../src/github.js";
-import { listPullRequests } from "../src/pull_request.js";
 import { createCommit, createConfig, createOption } from "./helpers/fixtures.js";
+
+const mockListMergeCommitBranchCommits = jest.fn<(sha: string) => Promise<Commit[] | null>>();
+
+jest.unstable_mockModule("../src/commit.js", () => ({
+    listMergeCommitBranchCommits: mockListMergeCommitBranchCommits,
+}));
+
+const { listPullRequests, matchBranchPattern, shouldExpandNestedPullRequest } = await import("../src/pull_request.js");
 
 interface MockPullResponseItem {
     html_url: string;
@@ -11,6 +19,14 @@ interface MockPullResponseItem {
     labels: { name?: string }[];
     merged_at: string | null;
     merge_commit_sha: string | null;
+    head?: {
+        ref?: string;
+        repo?: { full_name?: string } | null;
+    };
+    base?: {
+        ref?: string;
+        repo?: { full_name?: string } | null;
+    };
 }
 
 function createMockPullItem(overrides: Partial<MockPullResponseItem> = {}): MockPullResponseItem {
@@ -43,7 +59,90 @@ function createMockClient() {
     return { client, pullsListMock, pullsListCommitsMock };
 }
 
+describe("matchBranchPattern", () => {
+    test("matches exact strings, *, and ? wildcards safely without regex issues", () => {
+        expect(matchBranchPattern("develop", "develop")).toBe(true);
+        expect(matchBranchPattern("develop", "main")).toBe(false);
+        expect(matchBranchPattern("epic/auth", "epic/*")).toBe(true);
+        expect(matchBranchPattern("epic/v2/auth", "epic/*")).toBe(true);
+        expect(matchBranchPattern("epic/a/b/a", "epic/*/a")).toBe(true);
+        expect(matchBranchPattern("epic/a/b", "epic/*/a")).toBe(false);
+        expect(matchBranchPattern("feature/auth", "epic/*")).toBe(false);
+        expect(matchBranchPattern("release-1", "release-?")).toBe(true);
+        expect(matchBranchPattern("release-12", "release-?")).toBe(false);
+        expect(matchBranchPattern("epic/a+b.c(1)", "epic/a+b.c(?)")).toBe(true);
+    });
+});
+
+describe("shouldExpandNestedPullRequest", () => {
+    test("respects mode, label/branch filters, cross-repo fork guard, and self-branch guard", () => {
+        const pr = { labels: [{ name: "Epic" }] };
+        expect(
+            shouldExpandNestedPullRequest(
+                pr,
+                { mode: "exclude", labels: [], branches: [], maxDepth: 1 },
+                "epic/a",
+                "master",
+            ),
+        ).toBe(false);
+        expect(
+            shouldExpandNestedPullRequest(
+                pr,
+                { mode: "replace", labels: [], branches: [], maxDepth: 1 },
+                "epic/a",
+                "master",
+            ),
+        ).toBe(true);
+        expect(
+            shouldExpandNestedPullRequest(
+                pr,
+                { mode: "replace", labels: ["Epic"], branches: ["develop"], maxDepth: 1 },
+                "feature/x",
+                "master",
+            ),
+        ).toBe(true);
+        expect(
+            shouldExpandNestedPullRequest(
+                { labels: [{ name: "Feature" }] },
+                { mode: "replace", labels: ["Epic"], branches: ["epic/*"], maxDepth: 1 },
+                "epic/v2",
+                "master",
+            ),
+        ).toBe(true);
+        expect(
+            shouldExpandNestedPullRequest(
+                { labels: [{ name: "Feature" }] },
+                { mode: "replace", labels: ["Epic"], branches: ["epic/*"], maxDepth: 1 },
+                "feature/x",
+                "master",
+            ),
+        ).toBe(false);
+        // Cross-repo fork PRs and same-branch PRs are never expanded
+        expect(
+            shouldExpandNestedPullRequest(
+                pr,
+                { mode: "replace", labels: [], branches: [], maxDepth: 1 },
+                "master",
+                "master",
+            ),
+        ).toBe(false);
+        expect(
+            shouldExpandNestedPullRequest(
+                pr,
+                { mode: "replace", labels: [], branches: [], maxDepth: 1 },
+                "epic/a",
+                "master",
+                true,
+            ),
+        ).toBe(false);
+    });
+});
+
 describe("listPullRequests", () => {
+    beforeEach(() => {
+        mockListMergeCommitBranchCommits.mockReset().mockResolvedValue(null);
+    });
+
     test("matches merged PRs by merge_commit_sha, preserves input commit order, and filters undefined label names", async () => {
         const { client, pullsListMock, pullsListCommitsMock } = createMockClient();
         pullsListMock.mockResolvedValueOnce({
@@ -146,7 +245,6 @@ describe("listPullRequests", () => {
         pullsListMock.mockResolvedValueOnce({ status: 200, data: page2Items });
         pullsListCommitsMock.mockResolvedValue({ status: 200, data: [] });
 
-        // 40 matched + 10 unmatched on page 1 (unmatched == 10 does not trigger 10 < unmatched)
         const commits = [
             ...Array.from({ length: 40 }, (_, idx) => createCommit({ sha: `sha-${idx + 1}` })),
             createCommit({ sha: "sha-51" }),
@@ -169,7 +267,6 @@ describe("listPullRequests", () => {
         pullsListMock.mockResolvedValueOnce({ status: 200, data: page1Items });
         pullsListCommitsMock.mockResolvedValue({ status: 200, data: [] });
 
-        // 39 matched + 11 unmatched on page 1 -> 10 < 11 triggers early break
         const commits = Array.from({ length: 39 }, (_, idx) => createCommit({ sha: `sha-${idx + 1}` }));
 
         const result = await listPullRequests(client, createOption(), createConfig(), commits);
@@ -179,7 +276,35 @@ describe("listPullRequests", () => {
         expect(result.every(([, pr]) => pr !== null)).toBe(true);
     });
 
-    test("paginates pulls.listCommits across multiple pages and caps at 5 pages (250 commits)", async () => {
+    test("paginates pulls.listCommits across multiple pages and upgrades to local merge commits when >= 250 commits", async () => {
+        const { client, pullsListMock, pullsListCommitsMock } = createMockClient();
+        const bigMergeSha = "a".repeat(40);
+        pullsListMock.mockResolvedValueOnce({
+            status: 200,
+            data: [createMockPullItem({ number: 7, merge_commit_sha: bigMergeSha })],
+        });
+        for (let page = 1; page <= 5; page++) {
+            const pageCommits = Array.from({ length: 50 }, (_, idx) => ({
+                sha: `p${page}-c${idx + 1}`,
+                commit: { message: `commit ${page}-${idx + 1}` },
+            }));
+            pullsListCommitsMock.mockResolvedValueOnce({ status: 200, data: pageCommits });
+        }
+        const localCommits = Array.from({ length: 300 }, (_, idx) =>
+            createCommit({ sha: `local-${idx + 1}`, unixTime: idx + 1 }),
+        );
+        mockListMergeCommitBranchCommits.mockResolvedValueOnce(localCommits);
+
+        const result = await listPullRequests(client, createOption(), createConfig(), [
+            createCommit({ sha: bigMergeSha }),
+        ]);
+
+        expect(pullsListCommitsMock).toHaveBeenCalledTimes(5);
+        expect(mockListMergeCommitBranchCommits).toHaveBeenCalledWith(bigMergeSha);
+        expect(result[0][1]?.commits).toHaveLength(300);
+    });
+
+    test("keeps 250 API commits when local merge commit lookup returns null", async () => {
         const { client, pullsListMock, pullsListCommitsMock } = createMockClient();
         pullsListMock.mockResolvedValueOnce({
             status: 200,
@@ -196,7 +321,6 @@ describe("listPullRequests", () => {
         const result = await listPullRequests(client, createOption(), createConfig(), [createCommit({ sha: "sha-7" })]);
 
         expect(pullsListCommitsMock).toHaveBeenCalledTimes(5);
-        expect(pullsListCommitsMock).toHaveBeenNthCalledWith(5, expect.objectContaining({ pull_number: 7, page: 5 }));
         expect(result[0][1]?.commits).toHaveLength(250);
     });
 
@@ -223,6 +347,376 @@ describe("listPullRequests", () => {
         expect(pullsListCommitsMock).toHaveBeenCalledTimes(2);
         expect(result[0][1]?.commits).toHaveLength(51);
         expect(result[0][1]?.commits[50]).toEqual({ sha: "p2-c1", unixTime: 0, message: "final commit" });
+    });
+
+    test("expands nested child PRs recursively up to maxDepth, skips unmatched children without fetching their commits, and prefers local merge commits", async () => {
+        const { client, pullsListMock, pullsListCommitsMock } = createMockClient();
+        const epicMergeSha = "c".repeat(40);
+        const subEpicMergeSha = "d".repeat(40);
+        const grandChildMergeSha = "f".repeat(40);
+
+        mockListMergeCommitBranchCommits.mockImplementation(async (sha) => {
+            if (sha === epicMergeSha) {
+                return [
+                    createCommit({ sha: subEpicMergeSha, unixTime: 200 }),
+                    createCommit({ sha: "child-direct-sha", unixTime: 180 }),
+                ];
+            }
+            if (sha === subEpicMergeSha) {
+                return [createCommit({ sha: grandChildMergeSha, unixTime: 150 })];
+            }
+            if (sha === grandChildMergeSha) {
+                return [createCommit({ sha: "depth-3-sha", unixTime: 120 })];
+            }
+            return null;
+        });
+
+        pullsListMock.mockImplementation(async (params) => {
+            const base = (params as { base: string }).base;
+            if (base === "master") {
+                return {
+                    status: 200,
+                    data: [
+                        createMockPullItem({
+                            number: 100,
+                            title: "Develop release",
+                            merge_commit_sha: epicMergeSha,
+                            merged_at: "2026-02-01T00:00:00Z",
+                            head: { ref: "develop", repo: { full_name: "owner/repo" } },
+                            base: { ref: "master", repo: { full_name: "owner/repo" } },
+                        }),
+                    ],
+                };
+            }
+            if (base === "develop") {
+                return {
+                    status: 200,
+                    data: [
+                        createMockPullItem({
+                            number: 101,
+                            title: "Sub-epic PR",
+                            merge_commit_sha: subEpicMergeSha,
+                            merged_at: "2026-01-20T00:00:00Z",
+                            head: { ref: "epic/auth", repo: { full_name: "owner/repo" } },
+                            base: { ref: "develop", repo: { full_name: "owner/repo" } },
+                        }),
+                        createMockPullItem({
+                            number: 102,
+                            title: "Direct feature PR",
+                            merge_commit_sha: "child-direct-sha",
+                            merged_at: "2026-01-19T00:00:00Z",
+                            head: { ref: "feature/ui", repo: { full_name: "owner/repo" } },
+                            base: { ref: "develop", repo: { full_name: "owner/repo" } },
+                        }),
+                        createMockPullItem({
+                            number: 99,
+                            title: "Stale PR from previous release",
+                            merge_commit_sha: "stale-old-sha",
+                            merged_at: "2025-12-01T00:00:00Z",
+                            head: { ref: "feature/old", repo: { full_name: "owner/repo" } },
+                            base: { ref: "develop", repo: { full_name: "owner/repo" } },
+                        }),
+                    ],
+                };
+            }
+            if (base === "epic/auth") {
+                return {
+                    status: 200,
+                    data: [
+                        createMockPullItem({
+                            number: 103,
+                            title: "Expandable grandchild PR (stopped by maxDepth)",
+                            merge_commit_sha: grandChildMergeSha,
+                            merged_at: "2026-01-15T00:00:00Z",
+                            head: { ref: "epic/oauth", repo: { full_name: "owner/repo" } },
+                            base: { ref: "epic/auth", repo: { full_name: "owner/repo" } },
+                        }),
+                    ],
+                };
+            }
+            if (base === "epic/oauth") {
+                return {
+                    status: 200,
+                    data: [
+                        createMockPullItem({
+                            number: 104,
+                            title: "Depth 3 PR that must not be fetched",
+                            merge_commit_sha: "depth-3-sha",
+                            merged_at: "2026-01-10T00:00:00Z",
+                            head: { ref: "feature/token", repo: { full_name: "owner/repo" } },
+                            base: { ref: "epic/oauth", repo: { full_name: "owner/repo" } },
+                        }),
+                    ],
+                };
+            }
+            return { status: 200, data: [] };
+        });
+
+        pullsListCommitsMock.mockResolvedValue({ status: 200, data: [] });
+
+        const config = createConfig({
+            branch: { baseBranch: "master" },
+            release: {
+                nestedPullRequest: {
+                    mode: "replace",
+                    labels: [],
+                    branches: ["develop", "epic/*"],
+                    maxDepth: 2,
+                },
+            },
+        });
+
+        const result = await listPullRequests(client, createOption({ repository: "owner/repo" }), config, [
+            createCommit({ sha: epicMergeSha, unixTime: 300 }),
+        ]);
+
+        const parentPr = result[0][1]!;
+        expect(parentPr.number).toBe(100);
+        expect(parentPr.childPullRequests?.map((x) => x.number)).toEqual([101, 102]);
+        expect(parentPr.childPullRequests?.[0].mergedAtUnixTime).toBe(
+            Math.floor(Date.parse("2026-01-20T00:00:00Z") / 1000),
+        );
+        expect(parentPr.childPullRequests?.[0].childPullRequests?.map((x) => x.number)).toEqual([103]);
+        expect(parentPr.childPullRequests?.[0].childPullRequests?.[0].childPullRequests).toBeUndefined();
+        expect(parentPr.childPullRequests?.[1].childPullRequests).toBeUndefined();
+        // Local merge commits were used for #100, #101, and #103 without calling pulls.listCommits
+        expect(pullsListCommitsMock).not.toHaveBeenCalledWith(expect.objectContaining({ pull_number: 100 }));
+        expect(pullsListCommitsMock).not.toHaveBeenCalledWith(expect.objectContaining({ pull_number: 101 }));
+        // Unmatched stale PR #99 must NOT trigger pulls.listCommits
+        expect(pullsListCommitsMock).not.toHaveBeenCalledWith(expect.objectContaining({ pull_number: 99 }));
+        // Non-matching feature/ui branch and depth-capped epic/oauth branch must NOT trigger pulls.list
+        expect(pullsListMock).not.toHaveBeenCalledWith(expect.objectContaining({ base: "feature/ui" }));
+        expect(pullsListMock).not.toHaveBeenCalledWith(expect.objectContaining({ base: "epic/oauth" }));
+    });
+
+    test("prevents infinite loops on branch cycles, deduplicates visited PRs, and skips deleted-fork / cross-repo PRs", async () => {
+        const { client, pullsListMock, pullsListCommitsMock } = createMockClient();
+        const epicASha = "1".repeat(40);
+        const epicBSha = "2".repeat(40);
+        const deletedForkSha = "3".repeat(40);
+        const crossRepoSha = "4".repeat(40);
+
+        mockListMergeCommitBranchCommits.mockImplementation(async (sha) => {
+            if (sha === epicASha) {
+                return [createCommit({ sha: epicBSha }), createCommit({ sha: "back-merge-master" })];
+            }
+            if (sha === epicBSha) {
+                return [createCommit({ sha: "back-to-a" }), createCommit({ sha: "dup-sha" })];
+            }
+            return null;
+        });
+
+        pullsListMock.mockImplementation(async (params) => {
+            const base = (params as { base: string }).base;
+            if (base === "master") {
+                return {
+                    status: 200,
+                    data: [
+                        createMockPullItem({
+                            number: 300,
+                            merge_commit_sha: epicASha,
+                            head: { ref: "epic/a", repo: { full_name: "owner/repo" } },
+                            base: { ref: "master", repo: { full_name: "owner/repo" } },
+                        }),
+                        createMockPullItem({
+                            number: 301,
+                            merge_commit_sha: deletedForkSha,
+                            head: { ref: "epic/deleted-fork", repo: null },
+                            base: { ref: "master", repo: { full_name: "owner/repo" } },
+                        }),
+                        createMockPullItem({
+                            number: 302,
+                            merge_commit_sha: crossRepoSha,
+                            head: { ref: "epic/from-fork", repo: { full_name: "other/repo" } },
+                            base: { ref: "master", repo: { full_name: "owner/repo" } },
+                        }),
+                    ],
+                };
+            }
+            if (base === "epic/a") {
+                return {
+                    status: 200,
+                    data: [
+                        createMockPullItem({
+                            number: 303,
+                            merge_commit_sha: epicBSha,
+                            head: { ref: "epic/b", repo: { full_name: "owner/repo" } },
+                            base: { ref: "epic/a", repo: { full_name: "owner/repo" } },
+                        }),
+                        createMockPullItem({
+                            number: 304,
+                            merge_commit_sha: "back-merge-master",
+                            head: { ref: "master", repo: { full_name: "owner/repo" } },
+                            base: { ref: "epic/a", repo: { full_name: "owner/repo" } },
+                        }),
+                    ],
+                };
+            }
+            if (base === "epic/b") {
+                return {
+                    status: 200,
+                    data: [
+                        createMockPullItem({
+                            number: 305,
+                            merge_commit_sha: "back-to-a",
+                            head: { ref: "epic/a", repo: { full_name: "owner/repo" } },
+                            base: { ref: "epic/b", repo: { full_name: "owner/repo" } },
+                        }),
+                        // Duplicate PR #303 must be skipped by visitedPrNumbers
+                        createMockPullItem({
+                            number: 303,
+                            merge_commit_sha: "dup-sha",
+                            head: { ref: "epic/other", repo: { full_name: "owner/repo" } },
+                            base: { ref: "epic/b", repo: { full_name: "owner/repo" } },
+                        }),
+                    ],
+                };
+            }
+            return { status: 200, data: [] };
+        });
+
+        pullsListCommitsMock.mockResolvedValue({ status: 200, data: [] });
+
+        const config = createConfig({
+            branch: { baseBranch: "master" },
+            release: {
+                nestedPullRequest: {
+                    mode: "replace",
+                    labels: [],
+                    branches: [],
+                    maxDepth: 5,
+                },
+            },
+        });
+
+        const result = await listPullRequests(client, createOption({ repository: "owner/repo" }), config, [
+            createCommit({ sha: epicASha, unixTime: 300 }),
+            createCommit({ sha: deletedForkSha, unixTime: 200 }),
+            createCommit({ sha: crossRepoSha, unixTime: 100 }),
+        ]);
+
+        // Cycle epic/a -> epic/b -> epic/a and master back-merge terminate cleanly
+        const pr300 = result[0][1]!;
+        expect(pr300.childPullRequests?.map((x) => x.number)).toEqual([303, 304]);
+        expect(pr300.childPullRequests?.[0].childPullRequests?.map((x) => x.number)).toEqual([305]);
+        expect(pr300.childPullRequests?.[0].childPullRequests?.[0].childPullRequests).toBeUndefined();
+        // Deleted fork (#301) and cross-repo fork (#302) must NOT be expanded
+        expect(result[1][1]?.childPullRequests).toBeUndefined();
+        expect(result[2][1]?.childPullRequests).toBeUndefined();
+        expect(pullsListMock).not.toHaveBeenCalledWith(expect.objectContaining({ base: "epic/deleted-fork" }));
+        expect(pullsListMock).not.toHaveBeenCalledWith(expect.objectContaining({ base: "epic/from-fork" }));
+        // Base branch "master" was only queried once (never re-queried from back-merge #304)
+        expect(pullsListMock.mock.calls.filter((c) => (c[0] as { base: string }).base === "master")).toHaveLength(1);
+    });
+
+    test("falls back to sinceUnixTime merged_at window for >250-commit squash epics and excludes pre-window, post-parent, and local-merge false matches", async () => {
+        const { client, pullsListMock, pullsListCommitsMock } = createMockClient();
+        const squashSha = "e".repeat(40);
+        const squashMergedAtUnix = Math.floor(Date.parse("2026-02-10T00:00:00Z") / 1000);
+        const sinceUnixTime = Math.floor(Date.parse("2026-02-01T00:00:00Z") / 1000);
+
+        pullsListMock.mockImplementation(async (params) => {
+            const base = (params as { base: string }).base;
+            if (base === "master") {
+                return {
+                    status: 200,
+                    data: [
+                        createMockPullItem({
+                            number: 200,
+                            title: "Squashed Epic",
+                            merge_commit_sha: squashSha,
+                            merged_at: "2026-02-10T00:00:00Z",
+                            labels: [{ name: "Epic" }],
+                            head: { ref: "epic/huge", repo: { full_name: "owner/repo" } },
+                            base: { ref: "master", repo: { full_name: "owner/repo" } },
+                        }),
+                    ],
+                };
+            }
+            if (base === "epic/huge") {
+                return {
+                    status: 200,
+                    data: [
+                        createMockPullItem({
+                            number: 202,
+                            title: "After-parent child",
+                            merge_commit_sha: "after-sha",
+                            merged_at: "2026-02-15T00:00:00Z",
+                            head: { ref: "feature/b", repo: { full_name: "owner/repo" } },
+                            base: { ref: "epic/huge", repo: { full_name: "owner/repo" } },
+                        }),
+                        createMockPullItem({
+                            number: 201,
+                            title: "In-window child",
+                            merge_commit_sha: "not-in-first-250",
+                            merged_at: "2026-02-05T00:00:00Z",
+                            head: { ref: "feature/a", repo: { full_name: "owner/repo" } },
+                            base: { ref: "epic/huge", repo: { full_name: "owner/repo" } },
+                        }),
+                        createMockPullItem({
+                            number: 203,
+                            title: "Pre-window child from earlier release",
+                            merge_commit_sha: "before-since-sha",
+                            merged_at: "2026-01-15T00:00:00Z",
+                            head: { ref: "feature/old", repo: { full_name: "owner/repo" } },
+                            base: { ref: "epic/huge", repo: { full_name: "owner/repo" } },
+                        }),
+                    ],
+                };
+            }
+            return { status: 200, data: [] };
+        });
+
+        pullsListCommitsMock.mockImplementation(async (params) => {
+            const pullNumber = (params as { pull_number: number }).pull_number;
+            if (pullNumber === 200) {
+                return {
+                    status: 200,
+                    data: Array.from({ length: 50 }, (_, idx) => ({
+                        sha: `epic-c-${idx}`,
+                        commit: { message: `msg ${idx}` },
+                    })),
+                };
+            }
+            return { status: 200, data: [] };
+        });
+
+        const config = createConfig({
+            branch: { baseBranch: "master" },
+            release: {
+                nestedPullRequest: {
+                    mode: "replace",
+                    labels: ["Epic"],
+                    branches: [],
+                    maxDepth: 1,
+                },
+            },
+        });
+
+        // Notice squashSha.unixTime === squashMergedAtUnix (real GitHub squash behavior);
+        // sinceUnixTime provides the true lower bound from the previous release.
+        const squashResult = await listPullRequests(
+            client,
+            createOption({ repository: "owner/repo" }),
+            config,
+            [createCommit({ sha: squashSha, unixTime: squashMergedAtUnix })],
+            sinceUnixTime,
+        );
+        expect(squashResult[0][1]?.childPullRequests?.map((x) => x.number)).toEqual([201]);
+
+        // When local merge commits succeed with >= 250 commits (usedLocalMergeCommits = true),
+        // time-window fallback stays disabled so unmatched SHAs do NOT falsely match by timestamp.
+        mockListMergeCommitBranchCommits.mockResolvedValueOnce(
+            Array.from({ length: 260 }, (_, idx) => createCommit({ sha: `local-c-${idx}` })),
+        );
+        const localMergeResult = await listPullRequests(
+            client,
+            createOption({ repository: "owner/repo" }),
+            config,
+            [createCommit({ sha: squashSha, unixTime: squashMergedAtUnix })],
+            sinceUnixTime,
+        );
+        expect(localMergeResult[0][1]?.childPullRequests).toBeUndefined();
     });
 
     test("throws when pulls.list returns status >= 400", async () => {

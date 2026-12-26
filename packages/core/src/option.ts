@@ -25,4 +25,5 @@ export interface Option {
     skipRelease?: boolean;
     releaseMode?: ReleaseMode;
     targetTag?: string | null;
+    baseBranch?: string | null;
 }

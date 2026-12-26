@@ -10,6 +10,7 @@ describe("parseCliArgs", () => {
             repository: undefined,
             token: undefined,
             baseURL: undefined,
+            baseBranch: undefined,
             commitUser: undefined,
             commitEmail: undefined,
             bump: null,
@@ -40,6 +41,8 @@ describe("parseCliArgs", () => {
             "ghp_123",
             "--base-url",
             "git.example.com",
+            "--base-branch",
+            "epic/v2",
             "--commit-user",
             "release-bot",
             "--commit-email",
@@ -72,6 +75,7 @@ describe("parseCliArgs", () => {
             repository: "MeilCli/demo",
             token: "ghp_123",
             baseURL: "git.example.com",
+            baseBranch: "epic/v2",
             commitUser: "release-bot",
             commitEmail: "bot@example.com",
             bump: "minor",
@@ -127,6 +131,7 @@ describe("formatHelpText", () => {
         expect(help).toContain("release");
         expect(help).toContain("version");
         expect(help).toContain("validate");
+        expect(help).toContain("--base-branch");
         expect(help).toContain("--release-version");
         expect(help).toContain("--release-mode");
         expect(help).toContain("--target-tag");

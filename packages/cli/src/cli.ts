@@ -101,6 +101,7 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
                 draft: false,
                 preRelease: false,
                 skipBranchCheck: parsed.skipBranchCheck,
+                baseBranch: parsed.baseBranch ?? null,
             };
             const summary = await calculateVersionSummary(option);
             if (parsed.json) {
@@ -139,6 +140,7 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
             version: parsed.releaseVersion ?? null,
             releaseMode: parsed.releaseMode,
             targetTag: parsed.targetTag ?? null,
+            baseBranch: parsed.baseBranch ?? null,
             dryRun: parsed.dryRun,
             draft: parsed.draft,
             preRelease: parsed.preRelease,

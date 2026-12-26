@@ -20,6 +20,26 @@ export async function listCommits(config: Config, logger: Logger = noopLogger, r
     return parseCommits(result.stdout);
 }
 
+const FULL_SHA_PATTERN = /^[0-9a-f]{40}$/i;
+
+export async function listMergeCommitBranchCommits(mergeCommitSha: string): Promise<Commit[] | null> {
+    if (!FULL_SHA_PATTERN.test(mergeCommitSha)) {
+        return null;
+    }
+    try {
+        const result = await execGit(
+            ["--no-pager", "log", `${mergeCommitSha}^1..${mergeCommitSha}^2`, "--pretty=format:%H %at %s"],
+            { ignoreReturnCode: true },
+        );
+        if (result.exitCode !== 0) {
+            return null;
+        }
+        return parseCommits(result.stdout);
+    } catch {
+        return null;
+    }
+}
+
 export function parseCommits(text: string): Commit[] {
     const commitCreator: (line: string) => Commit = (line) => {
         const value = line.trim();

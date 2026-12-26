@@ -21,6 +21,14 @@ release:
     - replace-prefix: 'document: '
       new-prefix: ''
   pull-request-commit: 'include_merge_commit_only'
+  nested-pull-request:
+    mode: 'replace'
+    labels:
+      - 'Epic'
+    branches:
+      - 'epic/*'
+      - 'develop'
+    max-depth: 2
 branch:
   base-branch: 'develop'
   version-branch-prefix: 'v'
@@ -85,6 +93,12 @@ describe("getConfigFromYaml", () => {
                     { replacePrefix: "document: ", newPrefix: "" },
                 ],
                 pullRequestCommit: "include_merge_commit_only",
+                nestedPullRequest: {
+                    mode: "replace",
+                    labels: ["Epic"],
+                    branches: ["epic/*", "develop"],
+                    maxDepth: 2,
+                },
             },
             branch: {
                 baseBranch: "develop",
@@ -148,6 +162,12 @@ describe("getConfigFromYaml", () => {
                 sortDirection: Config.defaultSortDirection,
                 commitNoteReplacers: [],
                 pullRequestCommit: "exclude",
+                nestedPullRequest: {
+                    mode: Config.defaultNestedPullRequestMode,
+                    labels: [],
+                    branches: [],
+                    maxDepth: Config.defaultNestedPullRequestMaxDepth,
+                },
             },
             branch: {
                 baseBranch: Config.defaultBaseBranch,
@@ -183,6 +203,48 @@ release:
 `);
 
         expect(config.release.pullRequestCommit).toBe(expected);
+    });
+
+    test.each([
+        ["exclude", "exclude"],
+        ["replace", "replace"],
+        ["include", "include"],
+        ["invalid", Config.defaultNestedPullRequestMode],
+    ] as const)("parses release.nested-pull-request.mode '%s' as '%s'", (input, expected) => {
+        const config = Config.getConfigFromYaml(`
+release:
+  nested-pull-request:
+    mode: '${input}'
+`);
+
+        expect(config.release.nestedPullRequest?.mode).toBe(expected);
+    });
+
+    test("sanitizes release.nested-pull-request labels, branches, and max-depth bounds", () => {
+        const clamped = Config.getConfigFromYaml(`
+release:
+  nested-pull-request:
+    mode: 'include'
+    labels: ['Epic', '', 123]
+    branches: ['epic/*', '']
+    max-depth: 50
+`);
+        expect(clamped.release.nestedPullRequest).toEqual({
+            mode: "include",
+            labels: ["Epic"],
+            branches: ["epic/*"],
+            maxDepth: Config.maxNestedPullRequestDepth,
+        });
+
+        for (const badDepth of ["0", "-2", "1.5", "'abc'"]) {
+            const fallback = Config.getConfigFromYaml(`
+release:
+  nested-pull-request:
+    mode: 'replace'
+    max-depth: ${badDepth}
+`);
+            expect(fallback.release.nestedPullRequest?.maxDepth).toBe(Config.defaultNestedPullRequestMaxDepth);
+        }
     });
 
     test.each([

@@ -52,13 +52,19 @@ async function calculateVersionSummaryWithContext(
         commitRef === undefined ? await listCommits(config, logger) : await listCommits(config, logger, commitRef);
     const headCommitSha = commits[0]?.sha;
     const latestRelease = await getLatestRelease(client, option);
+    let sinceUnixTime: number | undefined;
     if (latestRelease != null) {
         const index = commits.map((x) => x.sha).indexOf(latestRelease.commitSha);
         if (0 <= index) {
+            sinceUnixTime = commits[index].unixTime;
             commits = commits.slice(0, index);
         }
     }
-    const commitAndPullRequests = await listPullRequests(client, option, config, commits);
+    const useNestedSince = (config.release.nestedPullRequest?.mode ?? "exclude") !== "exclude";
+    const commitAndPullRequests =
+        useNestedSince && sinceUnixTime !== undefined
+            ? await listPullRequests(client, option, config, commits, sinceUnixTime)
+            : await listPullRequests(client, option, config, commits);
     const changes = calculateChanges(config, commitAndPullRequests);
     const currentVersion = calculateCurrentVersion(config, latestRelease);
     const nextVersion = calculateNextVersion(option, config, latestRelease, changes);
@@ -73,9 +79,40 @@ async function calculateVersionSummaryWithContext(
     };
 }
 
+function isInvalidBranchName(branch: string): boolean {
+    if (branch.startsWith("-")) {
+        return true;
+    }
+    for (let i = 0; i < branch.length; i++) {
+        const code = branch.charCodeAt(i);
+        if (code <= 0x1f || code === 0x7f || /\s/.test(branch[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function resolveRuntimeConfig(option: Option): Config {
+    const config = getConfigFromFile(option.configPath);
+    const overrideBaseBranch = option.baseBranch?.trim();
+    if (overrideBaseBranch != null && overrideBaseBranch.length > 0) {
+        if (isInvalidBranchName(overrideBaseBranch)) {
+            throw new Error(`invalid baseBranch: ${overrideBaseBranch}`);
+        }
+        return {
+            ...config,
+            branch: {
+                ...config.branch,
+                baseBranch: overrideBaseBranch,
+            },
+        };
+    }
+    return config;
+}
+
 export async function calculateVersionSummary(option: Option, deps: RunDependencies = {}): Promise<VersionSummary> {
     const logger = deps.logger ?? noopLogger;
-    const config = getConfigFromFile(option.configPath);
+    const config = resolveRuntimeConfig(option);
     const client = deps.client ?? createGitHubClient(option.githubToken, option.baseURL);
 
     return calculateVersionSummaryWithContext(
@@ -108,7 +145,7 @@ export async function executeRelease(option: Option, deps: RunDependencies = {})
         };
     }
 
-    const config = getConfigFromFile(option.configPath);
+    const config = resolveRuntimeConfig(option);
     const client = deps.client ?? createGitHubClient(option.githubToken, option.baseURL);
     const releaseMode: ReleaseMode = option.releaseMode ?? "create";
     const targetTag = option.targetTag?.trim() || null;
@@ -226,6 +263,7 @@ async function executeTargetTagRelease(
     let allCommits: Commit[];
     let scopedCommits: Commit[];
     let currentVersion = resolvedVersion;
+    let sinceUnixTime: number | undefined;
 
     if (existingRelease != null && !existingRelease.draft) {
         if (existingRelease.commitSha.length === 0) {
@@ -250,7 +288,12 @@ async function executeTargetTagRelease(
         if (previousRelease != null) {
             currentVersion = calculateCurrentVersion(config, previousRelease);
             const prevIndex = allCommits.map((x) => x.sha).indexOf(previousRelease.commitSha);
-            scopedCommits = prevIndex > 0 ? allCommits.slice(0, prevIndex) : allCommits;
+            if (prevIndex > 0) {
+                sinceUnixTime = allCommits[prevIndex].unixTime;
+                scopedCommits = allCommits.slice(0, prevIndex);
+            } else {
+                scopedCommits = allCommits;
+            }
         } else {
             scopedCommits = allCommits;
         }
@@ -264,12 +307,17 @@ async function executeTargetTagRelease(
         if (latestRelease != null) {
             const index = allCommits.map((x) => x.sha).indexOf(latestRelease.commitSha);
             if (0 <= index) {
+                sinceUnixTime = allCommits[index].unixTime;
                 scopedCommits = allCommits.slice(0, index);
             }
         }
     }
 
-    const commitAndPullRequests = await listPullRequests(client, option, config, scopedCommits);
+    const useNestedSince = (config.release.nestedPullRequest?.mode ?? "exclude") !== "exclude";
+    const commitAndPullRequests =
+        useNestedSince && sinceUnixTime !== undefined
+            ? await listPullRequests(client, option, config, scopedCommits, sinceUnixTime)
+            : await listPullRequests(client, option, config, scopedCommits);
     const changes = calculateChanges(config, commitAndPullRequests);
 
     let releaseJson = "";

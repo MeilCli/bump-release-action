@@ -216,4 +216,135 @@ describe("calculateChanges", () => {
             { type: "commit", unixTime: 60, id: "direct-1" },
         ]);
     });
+
+    test("replaces parent PR with nested child PRs (recursively), excludes child commits, and keeps parent when it has no children", () => {
+        const config = createConfig({
+            release: {
+                pullRequestCommit: "exclude",
+                nestedPullRequest: { mode: "replace", labels: [], branches: [], maxDepth: 2 },
+            },
+        });
+        const grandChildCommit = createCommit({ sha: "gc-work", unixTime: 10 });
+        const grandChildMerge = createCommit({ sha: "gc-merge", unixTime: 20 });
+        const child2Commit = createCommit({ sha: "c2-work", unixTime: 30 });
+        const child2Merge = createCommit({ sha: "c2-merge", unixTime: 40 });
+        const epicMerge = createCommit({ sha: "epic-merge", unixTime: 50 });
+        const leafMerge = createCommit({ sha: "leaf-merge", unixTime: 60 });
+
+        const grandChildPr = createPullRequest({
+            number: 101,
+            mergeCommitSha: "gc-merge",
+            mergedAtUnixTime: 25,
+            commits: [grandChildCommit],
+        });
+        const child1Pr = createPullRequest({
+            number: 100,
+            mergeCommitSha: "c1-merge",
+            mergedAtUnixTime: 35,
+            commits: [grandChildMerge, grandChildCommit],
+            childPullRequests: [grandChildPr],
+        });
+        const child2Pr = createPullRequest({
+            number: 102,
+            mergeCommitSha: "c2-merge",
+            mergedAtUnixTime: 45,
+            commits: [child2Commit],
+        });
+        const epicPr = createPullRequest({
+            number: 10,
+            mergeCommitSha: "epic-merge",
+            commits: [child2Merge, child2Commit, grandChildMerge, grandChildCommit],
+            childPullRequests: [child1Pr, child2Pr],
+        });
+        const leafPr = createPullRequest({
+            number: 11,
+            mergeCommitSha: "leaf-merge",
+            commits: [],
+        });
+
+        const changes = calculateChanges(config, [
+            [leafMerge, leafPr],
+            [epicMerge, epicPr],
+            [child2Merge, null],
+            [child2Commit, null],
+            [grandChildMerge, null],
+            [grandChildCommit, null],
+        ]);
+
+        expect(summarize(changes)).toEqual([
+            { type: "pull_request", unixTime: 60, id: "leaf-merge" },
+            { type: "pull_request", unixTime: 20, id: "gc-merge" },
+            { type: "pull_request", unixTime: 40, id: "c2-merge" },
+        ]);
+    });
+
+    test("includes both parent and child PRs without duplicates under nestedPullRequest mode 'include' and ignores children under 'exclude'", () => {
+        const childCommit = createCommit({ sha: "child-work", unixTime: 10 });
+        const epicMerge = createCommit({ sha: "epic-merge", unixTime: 50 });
+        const childPr = createPullRequest({
+            number: 20,
+            mergeCommitSha: "child-squash-sha",
+            mergedAtUnixTime: 30,
+            commits: [childCommit],
+        });
+        const epicPr = createPullRequest({
+            number: 10,
+            mergeCommitSha: "epic-merge",
+            commits: [childCommit],
+            childPullRequests: [childPr, childPr],
+        });
+
+        const included = calculateChanges(
+            createConfig({
+                release: {
+                    pullRequestCommit: "exclude",
+                    nestedPullRequest: { mode: "include", labels: [], branches: [], maxDepth: 1 },
+                },
+            }),
+            [
+                [epicMerge, epicPr],
+                [childCommit, null],
+            ],
+        );
+        expect(summarize(included)).toEqual([
+            { type: "pull_request", unixTime: 50, id: "epic-merge" },
+            { type: "pull_request", unixTime: 30, id: "child-squash-sha" },
+        ]);
+
+        const excluded = calculateChanges(
+            createConfig({
+                release: {
+                    pullRequestCommit: "exclude",
+                    nestedPullRequest: { mode: "exclude", labels: [], branches: [], maxDepth: 1 },
+                },
+            }),
+            [
+                [epicMerge, epicPr],
+                [childCommit, null],
+            ],
+        );
+        expect(summarize(excluded)).toEqual([{ type: "pull_request", unixTime: 50, id: "epic-merge" }]);
+
+        const childWithoutTime = createPullRequest({
+            number: 21,
+            mergeCommitSha: "missing-from-map",
+            commits: [],
+        });
+        const parentWithTimelessChild = createPullRequest({
+            number: 12,
+            mergeCommitSha: "epic-merge",
+            commits: [],
+            childPullRequests: [childWithoutTime],
+        });
+        const fallbackRes = calculateChanges(
+            createConfig({
+                release: {
+                    pullRequestCommit: "exclude",
+                    nestedPullRequest: { mode: "replace", labels: [], branches: [], maxDepth: 1 },
+                },
+            }),
+            [[epicMerge, parentWithTimelessChild]],
+        );
+        expect(summarize(fallbackRes)).toEqual([{ type: "pull_request", unixTime: 50, id: "missing-from-map" }]);
+    });
 });

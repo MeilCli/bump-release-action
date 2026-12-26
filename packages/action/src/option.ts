@@ -25,6 +25,7 @@ export function getOption(): Option {
         skipRelease: getInputOrNull("skip_release") == "true",
         releaseMode: getReleaseMode("release_mode"),
         targetTag: getInputOrNull("target_tag"),
+        baseBranch: getInputOrNull("base_branch"),
     };
 }
 

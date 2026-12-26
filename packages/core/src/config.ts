@@ -12,8 +12,22 @@ export const defaultBaseBranch = "master";
 export const defaultCreateMajorVersionBranch = true;
 export const defaultCreateMinorVersionBranch = false;
 export const defaultCommitStrategy: ConfigBranchCommitStrategy = "git";
+export const defaultNestedPullRequestMode: ConfigReleaseNestedPullRequestMode = "exclude";
+export const defaultNestedPullRequestMaxDepth = 1;
+export const maxNestedPullRequestDepth = 10;
 export const defaultCategoryTitle = "Changes";
 export const defaultBump = "patch";
+
+export const nestedPullRequestModeList = ["exclude", "replace", "include"] as const;
+
+export type ConfigReleaseNestedPullRequestMode = (typeof nestedPullRequestModeList)[number];
+
+export interface ConfigReleaseNestedPullRequest {
+    mode: ConfigReleaseNestedPullRequestMode;
+    labels: string[];
+    branches: string[];
+    maxDepth: number;
+}
 
 export interface Config {
     release: ConfigRelease;
@@ -35,6 +49,7 @@ export interface ConfigRelease {
     sortDirection: ReleaseSortDirection;
     commitNoteReplacers: ConfigReleaseCommitNoteReplacer[];
     pullRequestCommit: ConfigReleasePullRequestCommit;
+    nestedPullRequest?: ConfigReleaseNestedPullRequest;
 }
 
 export type ConfigReleasePullRequestCommit =
@@ -105,6 +120,14 @@ interface YamlRelease {
     "sort-direction": string | undefined;
     "commit-note-replacers": YamlReleaseCommitNoteReplacer[] | undefined;
     "pull-request-commit": string | undefined;
+    "nested-pull-request": YamlReleaseNestedPullRequest | undefined;
+}
+
+interface YamlReleaseNestedPullRequest {
+    mode: string | undefined;
+    labels: string[] | undefined;
+    branches: string[] | undefined;
+    "max-depth": number | undefined;
 }
 
 interface YamlReleaseCommitNoteReplacer {
@@ -194,6 +217,31 @@ export function getConfigFromYaml(text: string): Config {
             pullRequestCommit = "include_branch_commit_only";
             break;
     }
+    const rawNested = root?.release?.["nested-pull-request"];
+    let nestedMode: ConfigReleaseNestedPullRequestMode = defaultNestedPullRequestMode;
+    for (const candidateMode of nestedPullRequestModeList) {
+        if (candidateMode === rawNested?.mode) {
+            nestedMode = candidateMode;
+            break;
+        }
+    }
+    const nestedLabels = Array.isArray(rawNested?.labels)
+        ? rawNested.labels.filter((x): x is string => typeof x === "string" && x.length > 0)
+        : [];
+    const nestedBranches = Array.isArray(rawNested?.branches)
+        ? rawNested.branches.filter((x): x is string => typeof x === "string" && x.length > 0)
+        : [];
+    const rawMaxDepth = rawNested?.["max-depth"];
+    const nestedMaxDepth =
+        typeof rawMaxDepth === "number" && Number.isInteger(rawMaxDepth) && rawMaxDepth >= 1
+            ? Math.min(rawMaxDepth, maxNestedPullRequestDepth)
+            : defaultNestedPullRequestMaxDepth;
+    const nestedPullRequest: ConfigReleaseNestedPullRequest = {
+        mode: nestedMode,
+        labels: nestedLabels,
+        branches: nestedBranches,
+        maxDepth: nestedMaxDepth,
+    };
     const release: ConfigRelease = {
         titlePrefix: root?.release?.["title-prefix"],
         titlePostfix: root?.release?.["title-postfix"],
@@ -206,6 +254,7 @@ export function getConfigFromYaml(text: string): Config {
         sortDirection: sortDirection,
         commitNoteReplacers: commitNoteReplacers,
         pullRequestCommit: pullRequestCommit,
+        nestedPullRequest: nestedPullRequest,
     };
     let commitStrategy: ConfigBranchCommitStrategy = defaultCommitStrategy;
     if (root?.branch?.["commit-strategy"] === "github-api") {
