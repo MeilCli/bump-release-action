@@ -20,6 +20,7 @@ const mockCreateRelease =
             nextVersion: string,
             changes: Changes[],
             logger?: Logger,
+            targetCommitish?: string,
         ) => Promise<string>
     >();
 const mockListPullRequests =
@@ -361,16 +362,99 @@ describe("executeRelease", () => {
         expect(mockListCommits).toHaveBeenCalledWith(config, logger, "HEAD");
     });
 
-    test("rejects skipBranchCheck when dryRun is false before any mutations", async () => {
-        await expect(executeRelease(makeOption({ skipBranchCheck: true, dryRun: false }), { logger })).rejects.toThrow(
-            "skipBranchCheck can only be used when dryRun is true",
-        );
+    test.each([
+        ["all false", { skipFileUpdate: false, skipGitPush: false, skipVersionBranch: false }],
+        ["only skipFileUpdate", { skipFileUpdate: true, skipGitPush: false, skipVersionBranch: false }],
+        ["missing skipFileUpdate", { skipFileUpdate: false, skipGitPush: true, skipVersionBranch: true }],
+    ])("rejects skipBranchCheck with dryRun false when git mutations remain possible (%s)", async (_, flags) => {
+        await expect(
+            executeRelease(makeOption({ skipBranchCheck: true, dryRun: false, ...flags }), { logger }),
+        ).rejects.toThrow("skipBranchCheck can only be used when dryRun is true or git mutations are skipped");
 
         expect(mockListCommits).not.toHaveBeenCalled();
         expect(mockReplaceVersions).not.toHaveBeenCalled();
         expect(mockPushBaseBranch).not.toHaveBeenCalled();
         expect(mockPushVersionBranch).not.toHaveBeenCalled();
         expect(mockCreateRelease).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ["skipFileUpdate + skipGitPush", { skipFileUpdate: true, skipGitPush: true, skipVersionBranch: false }],
+        ["skipFileUpdate + skipVersionBranch", { skipFileUpdate: true, skipGitPush: false, skipVersionBranch: true }],
+        ["all three skip flags", { skipFileUpdate: true, skipGitPush: true, skipVersionBranch: true }],
+    ])(
+        "allows skipBranchCheck with dryRun false when %s and forwards HEAD SHA as targetCommitish",
+        async (_, flags) => {
+            const config = makeConfig("master");
+            mockGetConfigFromFile.mockReturnValueOnce(config);
+
+            const result = await executeRelease(
+                makeOption({
+                    skipBranchCheck: true,
+                    dryRun: false,
+                    ...flags,
+                }),
+                { logger },
+            );
+
+            expect(mockEchoCurrentBranch).not.toHaveBeenCalled();
+            expect(mockListCommits).toHaveBeenCalledWith(config, logger, "HEAD");
+            expect(mockReplaceVersions).not.toHaveBeenCalled();
+            expect(mockPushBaseBranch).not.toHaveBeenCalled();
+            expect(mockPushVersionBranch).not.toHaveBeenCalled();
+            expect(mockCreateRelease).toHaveBeenCalledWith(
+                fakeClient,
+                expect.anything(),
+                config,
+                "1.1.0",
+                sampleChanges,
+                logger,
+                commitNew.sha,
+            );
+            expect(result.release).toBe('{"id":1}');
+        },
+    );
+
+    test("honors skipFileUpdate, skipGitPush, skipVersionBranch, and skipRelease individually", async () => {
+        await executeRelease(makeOption({ skipFileUpdate: true }), { logger });
+        expect(mockReplaceVersions).not.toHaveBeenCalled();
+        expect(mockPushBaseBranch).not.toHaveBeenCalled();
+        expect(mockPushVersionBranch).toHaveBeenCalledTimes(1);
+        expect(mockCreateRelease).toHaveBeenCalledTimes(1);
+
+        mockReplaceVersions.mockClear();
+        mockPushBaseBranch.mockClear();
+        mockPushVersionBranch.mockClear();
+        mockCreateRelease.mockClear();
+
+        await executeRelease(makeOption({ skipGitPush: true }), { logger });
+        expect(mockReplaceVersions).toHaveBeenCalledTimes(1);
+        expect(mockPushBaseBranch).not.toHaveBeenCalled();
+        expect(mockPushVersionBranch).not.toHaveBeenCalled();
+        expect(mockCreateRelease).toHaveBeenCalledTimes(1);
+
+        mockReplaceVersions.mockClear();
+        mockPushBaseBranch.mockClear();
+        mockPushVersionBranch.mockClear();
+        mockCreateRelease.mockClear();
+
+        await executeRelease(makeOption({ skipVersionBranch: true }), { logger });
+        expect(mockReplaceVersions).toHaveBeenCalledTimes(1);
+        expect(mockPushBaseBranch).toHaveBeenCalledTimes(1);
+        expect(mockPushVersionBranch).not.toHaveBeenCalled();
+        expect(mockCreateRelease).toHaveBeenCalledTimes(1);
+
+        mockReplaceVersions.mockClear();
+        mockPushBaseBranch.mockClear();
+        mockPushVersionBranch.mockClear();
+        mockCreateRelease.mockClear();
+
+        const skippedRelease = await executeRelease(makeOption({ skipRelease: true }), { logger });
+        expect(mockReplaceVersions).toHaveBeenCalledTimes(1);
+        expect(mockPushBaseBranch).toHaveBeenCalledTimes(1);
+        expect(mockPushVersionBranch).toHaveBeenCalledTimes(1);
+        expect(mockCreateRelease).not.toHaveBeenCalled();
+        expect(skippedRelease.release).toBe("");
     });
 });
 
@@ -417,6 +501,7 @@ describe("calculateVersionSummary", () => {
             latestRelease: { tagName: "v1.0.0", commitSha: "sha-release" },
             changes: sampleChanges,
             config,
+            headCommitSha: "sha-new",
         });
         expect(mockEchoCurrentBranch).not.toHaveBeenCalled();
         expect(mockReplaceVersions).not.toHaveBeenCalled();

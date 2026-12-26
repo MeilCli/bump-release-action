@@ -60,6 +60,7 @@ export async function createRelease(
     nextVersion: string,
     changes: Changes[],
     logger: Logger = noopLogger,
+    targetCommitish?: string,
 ): Promise<string> {
     const owner = option.repository.split("/")[0];
     const repository = option.repository.split("/")[1];
@@ -83,7 +84,7 @@ export async function createRelease(
         name: title,
         body: body,
         tag_name: tag,
-        target_commitish: config.branch.baseBranch,
+        target_commitish: targetCommitish ?? config.branch.baseBranch,
         draft: option.draft,
         prerelease: option.preRelease,
     });

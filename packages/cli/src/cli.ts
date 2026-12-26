@@ -96,6 +96,7 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
                 commitEmail: DEFAULT_COMMIT_EMAIL,
                 configPath: parsed.configPath,
                 bump: parsed.bump,
+                version: parsed.releaseVersion ?? null,
                 dryRun: true,
                 draft: false,
                 preRelease: false,
@@ -116,7 +117,16 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
             return 0;
         }
 
-        const { commitUser, commitEmail } = await resolveGitUser(parsed.commitUser, parsed.commitEmail);
+        const isReleaseOnly = parsed.command === "release";
+        const skipFileUpdate = isReleaseOnly || parsed.skipFileUpdate;
+        const skipGitPush = isReleaseOnly || parsed.skipGitPush;
+        const skipVersionBranch = isReleaseOnly || parsed.skipVersionBranch;
+
+        const { commitUser, commitEmail } =
+            skipGitPush || (skipFileUpdate && skipVersionBranch)
+                ? { commitUser: DEFAULT_COMMIT_USER, commitEmail: DEFAULT_COMMIT_EMAIL }
+                : await resolveGitUser(parsed.commitUser, parsed.commitEmail);
+
         const option: Option = {
             repository,
             baseURL,
@@ -125,10 +135,15 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
             commitEmail,
             configPath: parsed.configPath,
             bump: parsed.bump,
+            version: parsed.releaseVersion ?? null,
             dryRun: parsed.dryRun,
             draft: parsed.draft,
             preRelease: parsed.preRelease,
             skipBranchCheck: parsed.skipBranchCheck,
+            skipFileUpdate,
+            skipGitPush,
+            skipVersionBranch,
+            skipRelease: parsed.skipRelease,
         };
 
         const result = await executeRelease(option, { logger });
