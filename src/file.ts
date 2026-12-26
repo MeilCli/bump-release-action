@@ -113,7 +113,7 @@ export function replaceVersion(text: string, line: number, start: number | undef
 
 export function splitLines(text: string): string[] {
     const result: string[] = [];
-    for (let i = 0; i < text.length; ) {
+    for (let i = 0; i < text.length;) {
         const [index, lineBreakSize] = indexOfLine(text, i);
         if (index < 0) {
             const line = text.slice(i, text.length);
