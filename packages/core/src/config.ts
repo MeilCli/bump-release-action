@@ -11,6 +11,7 @@ export const defaultSortDirection = "descending";
 export const defaultBaseBranch = "master";
 export const defaultCreateMajorVersionBranch = true;
 export const defaultCreateMinorVersionBranch = false;
+export const defaultCommitStrategy: ConfigBranchCommitStrategy = "git";
 export const defaultCategoryTitle = "Changes";
 export const defaultBump = "patch";
 
@@ -39,6 +40,8 @@ export interface ConfigRelease {
 export type ConfigReleasePullRequestCommit =
     "exclude" | "include" | "include_merge_commit_only" | "include_branch_commit_only";
 
+export type ConfigBranchCommitStrategy = "git" | "github-api";
+
 export interface ConfigReleaseCommitNoteReplacer {
     replacePrefix: string;
     newPrefix: string;
@@ -52,6 +55,7 @@ export interface ConfigBranch {
     createMinorVersionBranch: boolean;
     bumpVersionCommitPrefix: string | undefined;
     bumpVersionCommitPostfix: string | undefined;
+    commitStrategy: ConfigBranchCommitStrategy;
 }
 
 export interface ConfigCategory {
@@ -116,6 +120,7 @@ interface YamlBranch {
     "create-minor-version-branch": boolean | undefined;
     "bump-version-commit-prefix": string | undefined;
     "bump-version-commit-postfix": string | undefined;
+    "commit-strategy": string | undefined;
 }
 
 interface YamlCategory {
@@ -202,6 +207,10 @@ export function getConfigFromYaml(text: string): Config {
         commitNoteReplacers: commitNoteReplacers,
         pullRequestCommit: pullRequestCommit,
     };
+    let commitStrategy: ConfigBranchCommitStrategy = defaultCommitStrategy;
+    if (root?.branch?.["commit-strategy"] === "github-api") {
+        commitStrategy = "github-api";
+    }
     const branch: ConfigBranch = {
         baseBranch: root?.branch?.["base-branch"] ?? defaultBaseBranch,
         versionBranchPrefix: root?.branch?.["version-branch-prefix"],
@@ -210,6 +219,7 @@ export function getConfigFromYaml(text: string): Config {
         createMinorVersionBranch: root?.branch?.["create-minor-version-branch"] ?? defaultCreateMinorVersionBranch,
         bumpVersionCommitPrefix: root?.branch?.["bump-version-commit-prefix"],
         bumpVersionCommitPostfix: root?.branch?.["bump-version-commit-postfix"],
+        commitStrategy: commitStrategy,
     };
     const categories: ConfigCategory[] = [];
     if (root?.categories != undefined) {

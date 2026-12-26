@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
-import { createGitHubClient, resolveGitHubApiUrl } from "../src/github.js";
+import { createGitHubClient, resolveGitHubApiUrl, resolveGitHubGraphqlUrl } from "../src/github.js";
 
 let originalApiUrl: string | undefined;
+let originalGraphqlUrl: string | undefined;
 
 beforeEach(() => {
     originalApiUrl = process.env.GITHUB_API_URL;
+    originalGraphqlUrl = process.env.GITHUB_GRAPHQL_URL;
     delete process.env.GITHUB_API_URL;
+    delete process.env.GITHUB_GRAPHQL_URL;
 });
 
 afterEach(() => {
@@ -13,6 +16,11 @@ afterEach(() => {
         delete process.env.GITHUB_API_URL;
     } else {
         process.env.GITHUB_API_URL = originalApiUrl;
+    }
+    if (originalGraphqlUrl === undefined) {
+        delete process.env.GITHUB_GRAPHQL_URL;
+    } else {
+        process.env.GITHUB_GRAPHQL_URL = originalGraphqlUrl;
     }
 });
 
@@ -42,6 +50,29 @@ describe("resolveGitHubApiUrl", () => {
         expect(resolveGitHubApiUrl("http://git.example.com//")).toBe("https://git.example.com/api/v3");
         expect(resolveGitHubApiUrl("myorg.ghe.com")).toBe("https://api.myorg.ghe.com");
         expect(resolveGitHubApiUrl("https://myorg.ghe.com/")).toBe("https://api.myorg.ghe.com");
+    });
+});
+
+describe("resolveGitHubGraphqlUrl", () => {
+    test("returns api.github.com/graphql by default, respects GITHUB_GRAPHQL_URL, and lets custom baseURL override it", () => {
+        expect(resolveGitHubGraphqlUrl()).toBe("https://api.github.com/graphql");
+        expect(resolveGitHubGraphqlUrl("github.com")).toBe("https://api.github.com/graphql");
+        expect(resolveGitHubGraphqlUrl("https://github.com/")).toBe("https://api.github.com/graphql");
+        expect(resolveGitHubGraphqlUrl("https://")).toBe("https://api.github.com/graphql");
+        expect(resolveGitHubGraphqlUrl("   ")).toBe("https://api.github.com/graphql");
+
+        process.env.GITHUB_GRAPHQL_URL = "https://ghe.example.com/api/graphql";
+        expect(resolveGitHubGraphqlUrl()).toBe("https://ghe.example.com/api/graphql");
+        expect(resolveGitHubGraphqlUrl("github.com")).toBe("https://ghe.example.com/api/graphql");
+        expect(resolveGitHubGraphqlUrl("https://github.com/")).toBe("https://ghe.example.com/api/graphql");
+        expect(resolveGitHubGraphqlUrl("custom.example.com")).toBe("https://custom.example.com/api/graphql");
+    });
+
+    test("builds GHES and *.ghe.com GraphQL URLs", () => {
+        expect(resolveGitHubGraphqlUrl("git.example.com")).toBe("https://git.example.com/api/graphql");
+        expect(resolveGitHubGraphqlUrl("https://git.example.com/")).toBe("https://git.example.com/api/graphql");
+        expect(resolveGitHubGraphqlUrl("myorg.ghe.com")).toBe("https://api.myorg.ghe.com/graphql");
+        expect(resolveGitHubGraphqlUrl("https://myorg.ghe.com/")).toBe("https://api.myorg.ghe.com/graphql");
     });
 });
 

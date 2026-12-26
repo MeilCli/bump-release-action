@@ -19,6 +19,23 @@ export function resolveGitHubApiUrl(baseURL?: string): string {
     return `https://${normalized}/api/v3`;
 }
 
+export function resolveGitHubGraphqlUrl(baseURL?: string): string {
+    if (baseURL == undefined || baseURL.trim().length === 0) {
+        return process.env.GITHUB_GRAPHQL_URL || "https://api.github.com/graphql";
+    }
+    const normalized = baseURL
+        .trim()
+        .replace(/^https?:\/\//i, "")
+        .replace(/\/+$/, "");
+    if (normalized.length === 0 || normalized.toLowerCase() === "github.com") {
+        return process.env.GITHUB_GRAPHQL_URL || "https://api.github.com/graphql";
+    }
+    if (normalized.toLowerCase().endsWith(".ghe.com")) {
+        return `https://api.${normalized}/graphql`;
+    }
+    return `https://${normalized}/api/graphql`;
+}
+
 export function createGitHubClient(token: string, baseURL?: string): GitHubClient {
     return new Octokit({
         auth: token,
