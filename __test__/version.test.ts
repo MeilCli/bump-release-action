@@ -1,368 +1,231 @@
-import { Option } from "../src/option";
-import { Config } from "../src/config";
-import { Release } from "../src/release";
-import { Changes } from "../src/calculate";
-import { PullRequest } from "../src/pull_request";
-import { Commit } from "../src/commit";
-import { Version, calculateNextVersion, cleanTagName } from "../src/version";
-import { test, expect } from "@jest/globals";
+import { describe, expect, test } from "@jest/globals";
+import { Changes } from "../src/calculate.js";
+import { Config } from "../src/config.js";
+import { calculateCurrentVersion, calculateNextVersion, cleanTagName, Version } from "../src/version.js";
+import {
+    createCommitChange,
+    createConfig,
+    createOption,
+    createPullRequestChange,
+    createRelease,
+} from "./helpers/fixtures.js";
 
-function createOption(defaultBump: Version | null): Option {
-    return {
-        repository: "",
-        baseURL: "github.com",
-        githubToken: "",
-        commitUser: "",
-        commitEmail: "",
-        configPath: "",
-        bump: defaultBump,
-        dryRun: false,
-        preRelease: false,
-        draft: false,
-    };
-}
-
-function createConfig(
-    tagPrefix: string | undefined,
-    tagPostfix: string | undefined,
-    defaultBump: Version = "patch",
-): Config {
-    return {
+function createBumpConfig(options?: {
+    tagPrefix?: string;
+    tagPostfix?: string;
+    initialVersion?: string;
+    defaultBump?: Version;
+}): Config {
+    return createConfig({
         release: {
-            titlePrefix: undefined,
-            titlePostfix: undefined,
-            bodyTitle: "",
-            bodyWhenEmptyChanges: "",
-            initialVersion: "1.0.0",
-            tagPrefix: tagPrefix,
-            tagPostfix: tagPostfix,
-            sortBy: "commit_at",
-            sortDirection: "descending",
-            commitNoteReplacers: [],
-            pullRequestCommit: "exclude",
+            initialVersion: options?.initialVersion ?? "1.0.0",
+            tagPrefix: options?.tagPrefix,
+            tagPostfix: options?.tagPostfix,
         },
-        branch: {
-            baseBranch: "master",
-            versionBranchPrefix: undefined,
-            versionBranchPostfix: undefined,
-            createMajorVersionBranch: true,
-            createMinorVersionBranch: false,
-            bumpVersionCommitPrefix: undefined,
-            bumpVersionCommitPostfix: undefined,
-        },
-        categories: [],
         bump: {
-            default: defaultBump,
-            major: {
-                labels: ["major"],
-                commits: ["major:"],
-            },
-            minor: {
-                labels: ["minor"],
-                commits: ["minor:"],
-            },
-            patch: {
-                labels: ["patch"],
-                commits: ["patch:"],
-            },
+            default: options?.defaultBump ?? "patch",
+            major: { labels: ["major"], commits: ["major:"] },
+            minor: { labels: ["minor"], commits: ["minor:"] },
+            patch: { labels: ["patch"], commits: ["patch:"] },
         },
-        files: [],
-    };
+    });
 }
 
-function createRelease(tagName: string): Release {
-    return {
-        tagName: tagName,
-        commitSha: "",
-    };
-}
-
-function createChanges(changes: Array<string | string[]>): Changes[] {
-    const result: Changes[] = [];
-
-    for (const change of changes) {
-        if (typeof change == "string") {
-            const commit: Commit = {
-                sha: "",
-                unixTime: 0,
-                message: change,
-            };
-            result.push({
-                type: "commit",
-                unixTime: 0,
-                value: commit,
-            });
-        } else {
-            type Label = { name: string };
-            const pullRequest: PullRequest = {
-                number: 0,
-                title: "",
-                mergeCommitSha: "",
-                htmlUrl: "",
-                user: { login: "" },
-                commits: [],
-                labels: change.map((x) => {
-                    return { name: x } as Label;
-                }),
-            };
-            result.push({
-                type: "pull_request",
-                unixTime: 0,
-                value: pullRequest,
-            });
+function createChanges(items: Array<string | string[]>): Changes[] {
+    return items.map((item) => {
+        if (typeof item === "string") {
+            return createCommitChange({ message: item });
         }
-    }
-
-    return result;
+        return createPullRequestChange({
+            labels: item.map((name) => ({ name })),
+        });
+    });
 }
 
-test("testCleanTagName", () => {
-    expect(cleanTagName(createConfig(undefined, undefined), "v2.1.0")).toBe("2.1.0");
-    expect(cleanTagName(createConfig(undefined, undefined), "v2.1")).toBe("2.1.0");
-    expect(cleanTagName(createConfig(undefined, undefined), "v2")).toBe("2.0.0");
-    expect(cleanTagName(createConfig("release-", undefined), "release-2.1.0")).toBe("2.1.0");
-    expect(cleanTagName(createConfig(undefined, "-stable"), "v2.1.0-stable")).toBe("2.1.0");
-    expect(cleanTagName(createConfig("release-", "-stable"), "release-2.1.0-stable")).toBe("2.1.0");
-    expect(() => cleanTagName(createConfig(undefined, undefined), "v.0")).toThrow(/.+/);
-    expect(() => cleanTagName(createConfig(undefined, undefined), "v1.")).toThrow(/.+/);
-    expect(() => cleanTagName(createConfig(undefined, undefined), "v")).toThrow(/.+/);
+describe("cleanTagName", () => {
+    test.each([
+        ["standard v-prefixed semver", undefined, undefined, "v2.1.0", "2.1.0"],
+        ["plain semver", undefined, undefined, "2.1.0", "2.1.0"],
+        ["major.minor shorthand", undefined, undefined, "v2.1", "2.1.0"],
+        ["major-only shorthand", undefined, undefined, "v2", "2.0.0"],
+        ["configured tag prefix", "release-", undefined, "release-2.1.0", "2.1.0"],
+        ["configured tag prefix containing digits", "pkg2-", undefined, "pkg2-2.1.0", "2.1.0"],
+        ["configured tag postfix", undefined, "-stable", "v2.1.0-stable", "2.1.0"],
+        ["configured tag postfix containing digits", undefined, "-rc1", "v2.1.0-rc1", "2.1.0"],
+        ["configured tag prefix and postfix", "release-", "-stable", "release-2.1.0-stable", "2.1.0"],
+        [
+            "tag not matching configured prefix falls back to loose digit extraction",
+            "pkg-",
+            undefined,
+            "release-1.2.3",
+            "1.2.3",
+        ],
+    ])("cleans %s", (_, tagPrefix, tagPostfix, tagName, expected) => {
+        const config = createBumpConfig({ tagPrefix, tagPostfix });
+
+        expect(cleanTagName(config, tagName)).toBe(expected);
+    });
+
+    test.each(["", "v", "v.0", "v1.", "1..2", "1.2.3.4"])("throws for unresolvable tag '%s'", (tagName) => {
+        const config = createBumpConfig();
+
+        expect(() => cleanTagName(config, tagName)).toThrow(`unresolve tag: ${tagName}`);
+    });
 });
 
-test("calculateNextVersion", () => {
-    /**
-     * initial version
-     */
-    expect(
-        calculateNextVersion(
-            createOption("patch"),
-            createConfig(undefined, undefined),
-            createRelease("v2.1.1"),
-            createChanges([]),
-        ),
-    ).toBe("2.1.2");
-    expect(
-        calculateNextVersion(
-            createOption("minor"),
-            createConfig(undefined, undefined),
-            createRelease("v2.1.1"),
-            createChanges([]),
-        ),
-    ).toBe("2.2.0");
-    expect(
-        calculateNextVersion(
-            createOption("major"),
-            createConfig(undefined, undefined),
-            createRelease("v2.1.1"),
-            createChanges([]),
-        ),
-    ).toBe("3.0.0");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined),
-            createRelease("v2.1.1"),
-            createChanges([]),
-        ),
-    ).toBe("2.1.2");
+describe("calculateCurrentVersion", () => {
+    test("returns initialVersion when latest release is null", () => {
+        const config = createBumpConfig({ initialVersion: "0.1.0" });
 
-    /**
-     * prefix and postfix
-     */
-    expect(
-        calculateNextVersion(
-            createOption("patch"),
-            createConfig("release-", "-stable"),
-            createRelease("release-2.1.1-stable"),
-            createChanges([]),
-        ),
-    ).toBe("2.1.2");
+        expect(calculateCurrentVersion(config, null)).toBe("0.1.0");
+    });
 
-    /**
-     * General
-     */
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined),
-            createRelease("v2.1.1"),
-            createChanges(["fix", ["skip"], ["patch"]]),
-        ),
-    ).toBe("2.1.2");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined),
-            createRelease("v2.1.1"),
-            createChanges(["fix", ["skip"], ["minor"]]),
-        ),
-    ).toBe("2.2.0");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined),
-            createRelease("v2.1.1"),
-            createChanges(["minor: fix", ["skip"], ["patch"]]),
-        ),
-    ).toBe("2.2.0");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined),
-            createRelease("v2.1.1"),
-            createChanges(["patch: fix", ["skip"], ["minor"]]),
-        ),
-    ).toBe("2.2.0");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined),
-            createRelease("v2.1.1"),
-            createChanges(["patch: fix", ["skip"], "minor: fix"]),
-        ),
-    ).toBe("2.2.0");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined),
-            createRelease("v2.1.1"),
-            createChanges(["fix", ["skip"], ["major"]]),
-        ),
-    ).toBe("3.0.0");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined),
-            createRelease("v2.1.1"),
-            createChanges(["major: fix", ["minor"], ["patch"]]),
-        ),
-    ).toBe("3.0.0");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined),
-            createRelease("v2.1.1"),
-            createChanges(["patch: fix", ["minor"], ["major"]]),
-        ),
-    ).toBe("3.0.0");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined),
-            createRelease("v2.1.1"),
-            createChanges(["patch: fix", ["minor"], "major: fix"]),
-        ),
-    ).toBe("3.0.0");
+    test("returns cleaned version from the latest release tag", () => {
+        const config = createBumpConfig({ tagPrefix: "release-", tagPostfix: "-stable" });
+        const release = createRelease({ tagName: "release-2.3.4-stable" });
+
+        expect(calculateCurrentVersion(config, release)).toBe("2.3.4");
+    });
 });
 
-test("calculateNextVersionOverrideDefaultBump", () => {
-    /**
-     * patch bump
-     */
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined, "patch"),
-            createRelease("v2.1.1"),
-            createChanges([]),
-        ),
-    ).toBe("2.1.2");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined, "major"),
-            createRelease("v2.1.1"),
-            createChanges(["patch: fix"]),
-        ),
-    ).toBe("2.1.2");
+describe("calculateNextVersion", () => {
+    describe("initial release", () => {
+        test("returns initialVersion without bumping when release is null, even with option.bump and changes", () => {
+            const option = createOption({ bump: "major" });
+            const config = createBumpConfig({ initialVersion: "0.0.1", defaultBump: "minor" });
+            const changes = createChanges([["major"], "minor: feature"]);
 
-    /**
-     * minor bump
-     */
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined, "minor"),
-            createRelease("v2.1.1"),
-            createChanges([]),
-        ),
-    ).toBe("2.2.0");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined, "major"),
-            createRelease("v2.1.1"),
-            createChanges(["patch: fix", ["minor"]]),
-        ),
-    ).toBe("2.2.0");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined, "patch"),
-            createRelease("v2.1.1"),
-            createChanges(["patch: fix", ["minor"]]),
-        ),
-    ).toBe("2.2.0");
+            expect(calculateNextVersion(option, config, null, changes)).toBe("0.0.1");
+        });
+    });
 
-    /**
-     * major bump
-     */
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined, "major"),
-            createRelease("v2.1.1"),
-            createChanges([]),
-        ),
-    ).toBe("3.0.0");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined, "patch"),
-            createRelease("v2.1.1"),
-            createChanges(["patch: fix", ["minor"], "major: fix"]),
-        ),
-    ).toBe("3.0.0");
-});
+    describe("option.bump override", () => {
+        test.each<[Version, string]>([
+            ["patch", "2.1.2"],
+            ["minor", "2.2.0"],
+            ["major", "3.0.0"],
+        ])("applies explicit option.bump '%s' when there are no changes", (bump, expected) => {
+            const option = createOption({ bump });
+            const config = createBumpConfig();
+            const release = createRelease({ tagName: "v2.1.1" });
 
-test("calculateNextVersionPrioritizesHighestLabelWithinSinglePullRequest", () => {
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined, "patch"),
-            createRelease("v2.1.1"),
-            createChanges([["patch", "minor"]]),
-        ),
-    ).toBe("2.2.0");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined, "patch"),
-            createRelease("v2.1.1"),
-            createChanges([["patch", "major"]]),
-        ),
-    ).toBe("3.0.0");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined, "patch"),
-            createRelease("v2.1.1"),
-            createChanges([["minor", "major"]]),
-        ),
-    ).toBe("3.0.0");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined, "patch"),
-            createRelease("v2.1.1"),
-            createChanges([["minor", "patch"]]),
-        ),
-    ).toBe("2.2.0");
-    expect(
-        calculateNextVersion(
-            createOption(null),
-            createConfig(undefined, undefined, "patch"),
-            createRelease("v2.1.1"),
-            createChanges([["minor"], ["patch", "major"]]),
-        ),
-    ).toBe("3.0.0");
+            expect(calculateNextVersion(option, config, release, [])).toBe(expected);
+        });
+
+        test("overrides higher-priority detected changes when option.bump is specified", () => {
+            const option = createOption({ bump: "patch" });
+            const config = createBumpConfig();
+            const release = createRelease({ tagName: "v2.1.1" });
+            const changes = createChanges([["major"], "minor: feature"]);
+
+            expect(calculateNextVersion(option, config, release, changes)).toBe("2.1.2");
+        });
+
+        test("handles configured tag prefix and postfix", () => {
+            const option = createOption({ bump: "patch" });
+            const config = createBumpConfig({ tagPrefix: "release-", tagPostfix: "-stable" });
+            const release = createRelease({ tagName: "release-2.1.1-stable" });
+
+            expect(calculateNextVersion(option, config, release, [])).toBe("2.1.2");
+        });
+    });
+
+    describe("change-based bump precedence", () => {
+        test.each<[string, Array<string | string[]>, string]>([
+            ["patch PR label", ["fix", ["skip"], ["patch"]], "2.1.2"],
+            ["patch commit prefix", ["patch: fix bug"], "2.1.2"],
+            ["minor PR label", ["fix", ["skip"], ["minor"]], "2.2.0"],
+            ["minor commit prefix followed by patch PR", ["minor: add api", ["skip"], ["patch"]], "2.2.0"],
+            ["minor PR followed by patch commit (does not downgrade)", [["minor"], "patch: tweak"], "2.2.0"],
+            ["patch commit followed by minor PR", ["patch: fix", ["skip"], ["minor"]], "2.2.0"],
+            ["patch commit followed by minor commit", ["patch: fix", ["skip"], "minor: add api"], "2.2.0"],
+            ["major PR label", ["fix", ["skip"], ["major"]], "3.0.0"],
+            ["major commit prefix followed by minor and patch PRs", ["major: break", ["minor"], ["patch"]], "3.0.0"],
+            ["patch commit and minor PR followed by major PR", ["patch: fix", ["minor"], ["major"]], "3.0.0"],
+            ["patch commit and minor PR followed by major commit", ["patch: fix", ["minor"], "major: break"], "3.0.0"],
+        ])("selects highest bump for %s", (_, items, expected) => {
+            const option = createOption({ bump: null });
+            const config = createBumpConfig();
+            const release = createRelease({ tagName: "v2.1.1" });
+
+            expect(calculateNextVersion(option, config, release, createChanges(items))).toBe(expected);
+        });
+
+        test.each<[string[], string]>([
+            [["patch", "minor"], "2.2.0"],
+            [["patch", "major"], "3.0.0"],
+            [["minor", "major"], "3.0.0"],
+            [["minor", "patch"], "2.2.0"],
+            [["major", "minor"], "3.0.0"],
+            [["major", "patch"], "3.0.0"],
+        ])("prioritizes highest bump among multiple labels %j on a single PR", (labels, expected) => {
+            const option = createOption({ bump: null });
+            const config = createBumpConfig({ defaultBump: "patch" });
+            const release = createRelease({ tagName: "v2.1.1" });
+
+            expect(calculateNextVersion(option, config, release, createChanges([labels]))).toBe(expected);
+        });
+
+        test("upgrades from minor to major when a subsequent PR has patch before major", () => {
+            const option = createOption({ bump: null });
+            const config = createBumpConfig({ defaultBump: "patch" });
+            const release = createRelease({ tagName: "v2.1.1" });
+
+            expect(calculateNextVersion(option, config, release, createChanges([["minor"], ["patch", "major"]]))).toBe(
+                "3.0.0",
+            );
+        });
+    });
+
+    describe("default bump fallback", () => {
+        test.each<[Version, string]>([
+            ["patch", "2.1.2"],
+            ["minor", "2.2.0"],
+            ["major", "3.0.0"],
+        ])("falls back to config.bump.default '%s' when no changes match", (defaultBump, expected) => {
+            const option = createOption({ bump: null });
+            const config = createBumpConfig({ defaultBump });
+            const release = createRelease({ tagName: "v2.1.1" });
+
+            expect(calculateNextVersion(option, config, release, createChanges(["unmatched", ["other"]]))).toBe(
+                expected,
+            );
+        });
+
+        test("falls back to config.bump.default when changes array is empty", () => {
+            const option = createOption({ bump: null });
+            const config = createBumpConfig({ defaultBump: "minor" });
+            const release = createRelease({ tagName: "v2.1.1" });
+
+            expect(calculateNextVersion(option, config, release, [])).toBe("2.2.0");
+        });
+
+        test("does not match commit bump keywords that appear after index 0", () => {
+            const option = createOption({ bump: null });
+            const config = createBumpConfig({ defaultBump: "patch" });
+            const release = createRelease({ tagName: "v2.1.1" });
+
+            expect(calculateNextVersion(option, config, release, createChanges(["chore: major: not a prefix"]))).toBe(
+                "2.1.2",
+            );
+        });
+
+        test("uses matched patch change instead of higher config.bump.default", () => {
+            const option = createOption({ bump: null });
+            const config = createBumpConfig({ defaultBump: "major" });
+            const release = createRelease({ tagName: "v2.1.1" });
+
+            expect(calculateNextVersion(option, config, release, createChanges(["patch: fix"]))).toBe("2.1.2");
+        });
+
+        test("uses matched minor change instead of higher config.bump.default", () => {
+            const option = createOption({ bump: null });
+            const config = createBumpConfig({ defaultBump: "major" });
+            const release = createRelease({ tagName: "v2.1.1" });
+
+            expect(calculateNextVersion(option, config, release, createChanges(["patch: fix", ["minor"]]))).toBe(
+                "2.2.0",
+            );
+        });
+    });
 });

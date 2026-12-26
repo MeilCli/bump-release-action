@@ -1,365 +1,219 @@
-import { Config, ConfigReleaseCommitNoteReplacer, ConfigReleasePullRequestCommit } from "../src/config";
-import { PullRequest } from "../src/pull_request";
-import { Commit } from "../src/commit";
-import { calculateChanges } from "../src/calculate";
-import { ReleaseSortBy, ReleaseSortDirection } from "../src/release";
-import { test, expect } from "@jest/globals";
+import { describe, expect, test } from "@jest/globals";
+import { calculateChanges, Changes } from "../src/calculate.js";
+import { Commit } from "../src/commit.js";
+import { ConfigReleasePullRequestCommit } from "../src/config.js";
+import { PullRequest } from "../src/pull_request.js";
+import { createCommit, createConfig, createPullRequest } from "./helpers/fixtures.js";
 
-function createCommitAndPullRequests(changes: [string, number | null][]): [Commit, PullRequest | null][] {
-    const result: [Commit, PullRequest | null][] = [];
-
-    let unixTime = 0;
-    for (const change of changes) {
-        const commit: Commit = { sha: change[0], unixTime: unixTime++, message: "" };
-        let pullRequest: PullRequest | null = null;
-        const additionalCommits: Commit[] = [];
-        if (change[1] != null) {
-            for (let i = 1; i <= change[1]; i++) {
-                additionalCommits.push({ sha: `${change[0]}-${i}`, unixTime: unixTime++, message: "" });
-            }
-            pullRequest = {
-                title: "",
-                number: 0,
-                htmlUrl: "",
-                user: { login: "" },
-                labels: [],
-                mergeCommitSha: change[0],
-                commits: additionalCommits,
-            };
-        }
-        result.push([commit, pullRequest]);
-        for (const additionalCommit of additionalCommits) {
-            result.push([additionalCommit, null]);
-        }
-    }
-
-    return result;
+function summarize(changes: Changes[]): Array<{ type: Changes["type"]; unixTime: number; id: string }> {
+    return changes.map((change) => ({
+        type: change.type,
+        unixTime: change.unixTime,
+        id:
+            change.type === "pull_request"
+                ? (change.value as PullRequest).mergeCommitSha
+                : (change.value as Commit).sha,
+    }));
 }
 
-function createConfig(
-    sortBy: ReleaseSortBy = "commit_at",
-    sortDirection: ReleaseSortDirection = "descending",
-    replacers: ConfigReleaseCommitNoteReplacer[] = [],
-    pullRequestCommit: ConfigReleasePullRequestCommit = "exclude",
-): Config {
-    return {
-        release: {
-            titlePrefix: undefined,
-            titlePostfix: undefined,
-            bodyTitle: "Title",
-            bodyWhenEmptyChanges: "",
-            initialVersion: "1.0.0",
-            tagPrefix: undefined,
-            tagPostfix: undefined,
-            sortBy: sortBy,
-            sortDirection: sortDirection,
-            commitNoteReplacers: replacers,
-            pullRequestCommit: pullRequestCommit,
-        },
-        branch: {
-            baseBranch: "master",
-            versionBranchPrefix: undefined,
-            versionBranchPostfix: undefined,
-            createMajorVersionBranch: true,
-            createMinorVersionBranch: false,
-            bumpVersionCommitPrefix: undefined,
-            bumpVersionCommitPostfix: undefined,
-        },
-        categories: [
-            {
-                title: "Feature",
-                labels: ["feature"],
-                skipLabel: "skip",
-                commits: ["feature:"],
-                changesPrefix: undefined,
-                changesPostfix: undefined,
-            },
-            {
-                title: "Feature",
-                labels: ["f"],
-                skipLabel: "skip",
-                commits: ["f:"],
-                changesPrefix: undefined,
-                changesPostfix: undefined,
-            },
-            {
-                title: "Bug Fix",
-                labels: ["bug"],
-                skipLabel: "skip",
-                commits: ["bug:"],
-                changesPrefix: undefined,
-                changesPostfix: undefined,
-            },
-            {
-                title: "Empty",
-                labels: ["empty"],
-                skipLabel: "skip",
-                commits: ["empty:"],
-                changesPrefix: undefined,
-                changesPostfix: undefined,
-            },
+function createMixedHistory(): [Commit, PullRequest | null][] {
+    const pr1Branch1 = createCommit({ sha: "c1-1", unixTime: 1 });
+    const pr1Branch2 = createCommit({ sha: "c1-2", unixTime: 2 });
+    const pr1Branch3 = createCommit({ sha: "c1-3", unixTime: 3 });
+    const pr1Merge = createCommit({ sha: "c1", unixTime: 0 });
+    const pr1 = createPullRequest({
+        number: 1,
+        mergeCommitSha: "c1",
+        commits: [pr1Branch1, pr1Branch2, pr1Branch3],
+    });
+
+    const standalone1 = createCommit({ sha: "c2", unixTime: 4 });
+
+    const pr2Branch1 = createCommit({ sha: "c3-1", unixTime: 6 });
+    const pr2Branch2 = createCommit({ sha: "c3-2", unixTime: 7 });
+    const pr2Merge = createCommit({ sha: "c3", unixTime: 5 });
+    const pr2 = createPullRequest({
+        number: 2,
+        mergeCommitSha: "c3",
+        commits: [pr2Branch1, pr2Branch2],
+    });
+
+    const standalone2 = createCommit({ sha: "c4", unixTime: 8 });
+    const standalone3 = createCommit({ sha: "c5", unixTime: 9 });
+
+    return [
+        [pr1Merge, pr1],
+        [pr1Branch1, null],
+        [pr1Branch2, null],
+        [pr1Branch3, null],
+        [standalone1, null],
+        [pr2Merge, pr2],
+        [pr2Branch1, null],
+        [pr2Branch2, null],
+        [standalone2, null],
+        [standalone3, null],
+    ];
+}
+
+describe("calculateChanges", () => {
+    test("returns an empty array when given no commits", () => {
+        const config = createConfig();
+
+        expect(calculateChanges(config, [])).toEqual([]);
+    });
+
+    test("returns only pull requests when history consists exclusively of pull requests under exclude", () => {
+        const config = createConfig({ release: { pullRequestCommit: "exclude" } });
+        const b1 = createCommit({ sha: "c1-1", unixTime: 1 });
+        const b2 = createCommit({ sha: "c2-1", unixTime: 3 });
+        const m1 = createCommit({ sha: "c1", unixTime: 0 });
+        const m2 = createCommit({ sha: "c2", unixTime: 2 });
+
+        const changes = calculateChanges(config, [
+            [m1, createPullRequest({ number: 1, mergeCommitSha: "c1", commits: [b1] })],
+            [b1, null],
+            [m2, createPullRequest({ number: 2, mergeCommitSha: "c2", commits: [b2] })],
+            [b2, null],
+        ]);
+
+        expect(summarize(changes)).toEqual([
+            { type: "pull_request", unixTime: 0, id: "c1" },
+            { type: "pull_request", unixTime: 2, id: "c2" },
+        ]);
+    });
+
+    test("returns all commits when there are no associated pull requests", () => {
+        const config = createConfig({ release: { pullRequestCommit: "exclude" } });
+        const c1 = createCommit({ sha: "c1", unixTime: 10 });
+        const c2 = createCommit({ sha: "c2", unixTime: 20 });
+        const c3 = createCommit({ sha: "c3", unixTime: 30 });
+
+        const changes = calculateChanges(config, [
+            [c1, null],
+            [c2, null],
+            [c3, null],
+        ]);
+
+        expect(summarize(changes)).toEqual([
+            { type: "commit", unixTime: 10, id: "c1" },
+            { type: "commit", unixTime: 20, id: "c2" },
+            { type: "commit", unixTime: 30, id: "c3" },
+        ]);
+    });
+
+    test("excludes merge commits and PR branch commits when pullRequestCommit is 'exclude'", () => {
+        const config = createConfig({ release: { pullRequestCommit: "exclude" } });
+
+        const changes = calculateChanges(config, createMixedHistory());
+
+        expect(summarize(changes)).toEqual([
+            { type: "pull_request", unixTime: 0, id: "c1" },
+            { type: "commit", unixTime: 4, id: "c2" },
+            { type: "pull_request", unixTime: 5, id: "c3" },
+            { type: "commit", unixTime: 8, id: "c4" },
+            { type: "commit", unixTime: 9, id: "c5" },
+        ]);
+    });
+
+    test("includes PR entries, merge commits, and PR branch commits when pullRequestCommit is 'include'", () => {
+        const config = createConfig({ release: { pullRequestCommit: "include" } });
+
+        const changes = calculateChanges(config, createMixedHistory());
+
+        expect(summarize(changes)).toEqual([
+            { type: "pull_request", unixTime: 0, id: "c1" },
+            { type: "commit", unixTime: 0, id: "c1" },
+            { type: "commit", unixTime: 1, id: "c1-1" },
+            { type: "commit", unixTime: 2, id: "c1-2" },
+            { type: "commit", unixTime: 3, id: "c1-3" },
+            { type: "commit", unixTime: 4, id: "c2" },
+            { type: "pull_request", unixTime: 5, id: "c3" },
+            { type: "commit", unixTime: 5, id: "c3" },
+            { type: "commit", unixTime: 6, id: "c3-1" },
+            { type: "commit", unixTime: 7, id: "c3-2" },
+            { type: "commit", unixTime: 8, id: "c4" },
+            { type: "commit", unixTime: 9, id: "c5" },
+        ]);
+    });
+
+    test("includes merge commits but excludes PR branch commits when pullRequestCommit is 'include_merge_commit_only'", () => {
+        const config = createConfig({ release: { pullRequestCommit: "include_merge_commit_only" } });
+
+        const changes = calculateChanges(config, createMixedHistory());
+
+        expect(summarize(changes)).toEqual([
+            { type: "pull_request", unixTime: 0, id: "c1" },
+            { type: "commit", unixTime: 0, id: "c1" },
+            { type: "commit", unixTime: 4, id: "c2" },
+            { type: "pull_request", unixTime: 5, id: "c3" },
+            { type: "commit", unixTime: 5, id: "c3" },
+            { type: "commit", unixTime: 8, id: "c4" },
+            { type: "commit", unixTime: 9, id: "c5" },
+        ]);
+    });
+
+    test("includes PR branch commits but excludes merge commits when pullRequestCommit is 'include_branch_commit_only'", () => {
+        const config = createConfig({ release: { pullRequestCommit: "include_branch_commit_only" } });
+
+        const changes = calculateChanges(config, createMixedHistory());
+
+        expect(summarize(changes)).toEqual([
+            { type: "pull_request", unixTime: 0, id: "c1" },
+            { type: "commit", unixTime: 1, id: "c1-1" },
+            { type: "commit", unixTime: 2, id: "c1-2" },
+            { type: "commit", unixTime: 3, id: "c1-3" },
+            { type: "commit", unixTime: 4, id: "c2" },
+            { type: "pull_request", unixTime: 5, id: "c3" },
+            { type: "commit", unixTime: 6, id: "c3-1" },
+            { type: "commit", unixTime: 7, id: "c3-2" },
+            { type: "commit", unixTime: 8, id: "c4" },
+            { type: "commit", unixTime: 9, id: "c5" },
+        ]);
+    });
+
+    test.each<[ConfigReleasePullRequestCommit, Array<{ type: Changes["type"]; unixTime: number; id: string }>]>([
+        ["exclude", [{ type: "pull_request", unixTime: 100, id: "squash-sha" }]],
+        [
+            "include",
+            [
+                { type: "pull_request", unixTime: 100, id: "squash-sha" },
+                { type: "commit", unixTime: 100, id: "squash-sha" },
+            ],
         ],
-        bump: {
-            default: "patch",
-            major: {
-                labels: ["major"],
-                commits: ["major:"],
-            },
-            minor: {
-                labels: ["minor"],
-                commits: ["minor:"],
-            },
-            patch: {
-                labels: ["patch"],
-                commits: ["patch:"],
-            },
-        },
-        files: [],
-    };
-}
+        [
+            "include_merge_commit_only",
+            [
+                { type: "pull_request", unixTime: 100, id: "squash-sha" },
+                { type: "commit", unixTime: 100, id: "squash-sha" },
+            ],
+        ],
+        ["include_branch_commit_only", [{ type: "pull_request", unixTime: 100, id: "squash-sha" }]],
+    ])("handles a pull request with zero branch commits under '%s'", (strategy, expected) => {
+        const config = createConfig({ release: { pullRequestCommit: strategy } });
+        const mergeCommit = createCommit({ sha: "squash-sha", unixTime: 100 });
+        const pr = createPullRequest({ number: 10, mergeCommitSha: "squash-sha", commits: [] });
 
-test("testCalculateChangesPullRequestOnly", () => {
-    const config = createConfig();
-    const commitAndPullRequests = createCommitAndPullRequests([
-        ["c1", 1],
-        ["c2", 3],
-        ["c3", 2],
-    ]);
-    expect(commitAndPullRequests.length).toBe(9);
+        const changes = calculateChanges(config, [[mergeCommit, pr]]);
 
-    const changes = calculateChanges(config, commitAndPullRequests);
-    expect(changes.length).toBe(3);
+        expect(summarize(changes)).toEqual(expected);
+    });
 
-    expect(changes[0].type).toBe("pull_request");
-    expect(changes[0].unixTime).toBe(0);
-    expect((changes[0].value as PullRequest).mergeCommitSha).toBe("c1");
+    test("tracks PR branch commits even when interleaved with standalone commits in git log order", () => {
+        const config = createConfig({ release: { pullRequestCommit: "exclude" } });
+        const prBranchCommit = createCommit({ sha: "pr-branch-1", unixTime: 50 });
+        const standaloneCommit = createCommit({ sha: "direct-1", unixTime: 60 });
+        const mergeCommit = createCommit({ sha: "merge-1", unixTime: 70 });
+        const pr = createPullRequest({ number: 5, mergeCommitSha: "merge-1", commits: [prBranchCommit] });
 
-    expect(changes[1].type).toBe("pull_request");
-    expect(changes[1].unixTime).toBe(2);
-    expect((changes[1].value as PullRequest).mergeCommitSha).toBe("c2");
+        const changes = calculateChanges(config, [
+            [mergeCommit, pr],
+            [standaloneCommit, null],
+            [prBranchCommit, null],
+        ]);
 
-    expect(changes[2].type).toBe("pull_request");
-    expect(changes[2].unixTime).toBe(6);
-    expect((changes[2].value as PullRequest).mergeCommitSha).toBe("c3");
-});
-
-test("testCalculateChangesCommitOnly", () => {
-    const config = createConfig();
-    const commitAndPullRequests = createCommitAndPullRequests([
-        ["c1", null],
-        ["c2", null],
-        ["c3", null],
-    ]);
-    expect(commitAndPullRequests.length).toBe(3);
-
-    const changes = calculateChanges(config, commitAndPullRequests);
-    expect(changes.length).toBe(3);
-
-    expect(changes[0].type).toBe("commit");
-    expect(changes[0].unixTime).toBe(0);
-    expect((changes[0].value as Commit).sha).toBe("c1");
-
-    expect(changes[1].type).toBe("commit");
-    expect(changes[1].unixTime).toBe(1);
-    expect((changes[1].value as Commit).sha).toBe("c2");
-
-    expect(changes[2].type).toBe("commit");
-    expect(changes[2].unixTime).toBe(2);
-    expect((changes[2].value as Commit).sha).toBe("c3");
-});
-
-test("testCalculateChanges", () => {
-    const config = createConfig();
-    const commitAndPullRequests = createCommitAndPullRequests([
-        ["c1", 3],
-        ["c2", null],
-        ["c3", 2],
-        ["c4", null],
-        ["c5", null],
-    ]);
-    expect(commitAndPullRequests.length).toBe(10);
-
-    const changes = calculateChanges(config, commitAndPullRequests);
-    expect(changes.length).toBe(5);
-
-    expect(changes[0].type).toBe("pull_request");
-    expect(changes[0].unixTime).toBe(0);
-    expect((changes[0].value as PullRequest).mergeCommitSha).toBe("c1");
-
-    expect(changes[1].type).toBe("commit");
-    expect(changes[1].unixTime).toBe(4);
-    expect((changes[1].value as Commit).sha).toBe("c2");
-
-    expect(changes[2].type).toBe("pull_request");
-    expect(changes[2].unixTime).toBe(5);
-    expect((changes[2].value as PullRequest).mergeCommitSha).toBe("c3");
-
-    expect(changes[3].type).toBe("commit");
-    expect(changes[3].unixTime).toBe(8);
-    expect((changes[3].value as Commit).sha).toBe("c4");
-
-    expect(changes[4].type).toBe("commit");
-    expect(changes[4].unixTime).toBe(9);
-    expect((changes[4].value as Commit).sha).toBe("c5");
-});
-
-test("testCalculateChangesWithIncludePullRequestCommit", () => {
-    const config = createConfig("commit_at", "descending", [], "include");
-    const commitAndPullRequests = createCommitAndPullRequests([
-        ["c1", 3],
-        ["c2", null],
-        ["c3", 2],
-        ["c4", null],
-        ["c5", null],
-    ]);
-    expect(commitAndPullRequests.length).toBe(10);
-
-    const changes = calculateChanges(config, commitAndPullRequests);
-    expect(changes.length).toBe(12);
-
-    expect(changes[0].type).toBe("pull_request");
-    expect(changes[0].unixTime).toBe(0);
-    expect((changes[0].value as PullRequest).mergeCommitSha).toBe("c1");
-
-    expect(changes[1].type).toBe("commit");
-    expect(changes[1].unixTime).toBe(0);
-    expect((changes[1].value as Commit).sha).toBe("c1");
-
-    expect(changes[2].type).toBe("commit");
-    expect(changes[2].unixTime).toBe(1);
-    expect((changes[2].value as Commit).sha).toBe("c1-1");
-
-    expect(changes[3].type).toBe("commit");
-    expect(changes[3].unixTime).toBe(2);
-    expect((changes[3].value as Commit).sha).toBe("c1-2");
-
-    expect(changes[4].type).toBe("commit");
-    expect(changes[4].unixTime).toBe(3);
-    expect((changes[4].value as Commit).sha).toBe("c1-3");
-
-    expect(changes[5].type).toBe("commit");
-    expect(changes[5].unixTime).toBe(4);
-    expect((changes[5].value as Commit).sha).toBe("c2");
-
-    expect(changes[6].type).toBe("pull_request");
-    expect(changes[6].unixTime).toBe(5);
-    expect((changes[6].value as PullRequest).mergeCommitSha).toBe("c3");
-
-    expect(changes[7].type).toBe("commit");
-    expect(changes[7].unixTime).toBe(5);
-    expect((changes[7].value as Commit).sha).toBe("c3");
-
-    expect(changes[8].type).toBe("commit");
-    expect(changes[8].unixTime).toBe(6);
-    expect((changes[8].value as Commit).sha).toBe("c3-1");
-
-    expect(changes[9].type).toBe("commit");
-    expect(changes[9].unixTime).toBe(7);
-    expect((changes[9].value as Commit).sha).toBe("c3-2");
-
-    expect(changes[10].type).toBe("commit");
-    expect(changes[10].unixTime).toBe(8);
-    expect((changes[10].value as Commit).sha).toBe("c4");
-
-    expect(changes[11].type).toBe("commit");
-    expect(changes[11].unixTime).toBe(9);
-    expect((changes[11].value as Commit).sha).toBe("c5");
-});
-
-test("testCalculateChangesWithIncludePullRequestMergeCommitOnly", () => {
-    const config = createConfig("commit_at", "descending", [], "include_merge_commit_only");
-    const commitAndPullRequests = createCommitAndPullRequests([
-        ["c1", 3],
-        ["c2", null],
-        ["c3", 2],
-        ["c4", null],
-        ["c5", null],
-    ]);
-    expect(commitAndPullRequests.length).toBe(10);
-
-    const changes = calculateChanges(config, commitAndPullRequests);
-    expect(changes.length).toBe(7);
-
-    expect(changes[0].type).toBe("pull_request");
-    expect(changes[0].unixTime).toBe(0);
-    expect((changes[0].value as PullRequest).mergeCommitSha).toBe("c1");
-
-    expect(changes[1].type).toBe("commit");
-    expect(changes[1].unixTime).toBe(0);
-    expect((changes[1].value as Commit).sha).toBe("c1");
-
-    expect(changes[2].type).toBe("commit");
-    expect(changes[2].unixTime).toBe(4);
-    expect((changes[2].value as Commit).sha).toBe("c2");
-
-    expect(changes[3].type).toBe("pull_request");
-    expect(changes[3].unixTime).toBe(5);
-    expect((changes[3].value as PullRequest).mergeCommitSha).toBe("c3");
-
-    expect(changes[4].type).toBe("commit");
-    expect(changes[4].unixTime).toBe(5);
-    expect((changes[4].value as Commit).sha).toBe("c3");
-
-    expect(changes[5].type).toBe("commit");
-    expect(changes[5].unixTime).toBe(8);
-    expect((changes[5].value as Commit).sha).toBe("c4");
-
-    expect(changes[6].type).toBe("commit");
-    expect(changes[6].unixTime).toBe(9);
-    expect((changes[6].value as Commit).sha).toBe("c5");
-});
-
-test("testCalculateChangesWithIncludePullRequestBranchCommitOnly", () => {
-    const config = createConfig("commit_at", "descending", [], "include_branch_commit_only");
-    const commitAndPullRequests = createCommitAndPullRequests([
-        ["c1", 3],
-        ["c2", null],
-        ["c3", 2],
-        ["c4", null],
-        ["c5", null],
-    ]);
-    expect(commitAndPullRequests.length).toBe(10);
-
-    const changes = calculateChanges(config, commitAndPullRequests);
-    expect(changes.length).toBe(10);
-
-    expect(changes[0].type).toBe("pull_request");
-    expect(changes[0].unixTime).toBe(0);
-    expect((changes[0].value as PullRequest).mergeCommitSha).toBe("c1");
-
-    expect(changes[1].type).toBe("commit");
-    expect(changes[1].unixTime).toBe(1);
-    expect((changes[1].value as Commit).sha).toBe("c1-1");
-
-    expect(changes[2].type).toBe("commit");
-    expect(changes[2].unixTime).toBe(2);
-    expect((changes[2].value as Commit).sha).toBe("c1-2");
-
-    expect(changes[3].type).toBe("commit");
-    expect(changes[3].unixTime).toBe(3);
-    expect((changes[3].value as Commit).sha).toBe("c1-3");
-
-    expect(changes[4].type).toBe("commit");
-    expect(changes[4].unixTime).toBe(4);
-    expect((changes[4].value as Commit).sha).toBe("c2");
-
-    expect(changes[5].type).toBe("pull_request");
-    expect(changes[5].unixTime).toBe(5);
-    expect((changes[5].value as PullRequest).mergeCommitSha).toBe("c3");
-
-    expect(changes[6].type).toBe("commit");
-    expect(changes[6].unixTime).toBe(6);
-    expect((changes[6].value as Commit).sha).toBe("c3-1");
-
-    expect(changes[7].type).toBe("commit");
-    expect(changes[7].unixTime).toBe(7);
-    expect((changes[7].value as Commit).sha).toBe("c3-2");
-
-    expect(changes[8].type).toBe("commit");
-    expect(changes[8].unixTime).toBe(8);
-    expect((changes[8].value as Commit).sha).toBe("c4");
-
-    expect(changes[9].type).toBe("commit");
-    expect(changes[9].unixTime).toBe(9);
-    expect((changes[9].value as Commit).sha).toBe("c5");
+        expect(summarize(changes)).toEqual([
+            { type: "pull_request", unixTime: 70, id: "merge-1" },
+            { type: "commit", unixTime: 60, id: "direct-1" },
+        ]);
+    });
 });
