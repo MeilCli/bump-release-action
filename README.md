@@ -89,7 +89,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: MeilCli/bump-release-action@v3
+      - uses: MeilCli/bump-release-action@v4
         with:
           config_path: '.github/bump.yml'
           bump: ${{ github.event.inputs.bump }}
@@ -98,7 +98,7 @@ jobs:
           pre_release: ${{ github.event.inputs.pre_release }}
 ```
 
-You can also pin to a [specific release](https://github.com/MeilCli/bump-release-action/releases) tag such as `@v3.0.17` (or a full commit SHA).
+You can also pin to a [specific release](https://github.com/MeilCli/bump-release-action/releases) tag such as `@v4.0.0` (or a full commit SHA).
 
 > [!IMPORTANT]
 > Always set `fetch-depth: 0` on `actions/checkout` so `git log` has full history back to your latest release tag, and grant `contents: write` and `pull-requests: read` permissions to the job.
@@ -301,7 +301,7 @@ For every option, type, default, and edge case, see the [Configuration Reference
 
 ## GitHub Marketplace Attention
 
-GitHub's REST API does not currently support publishing an Action release directly to the GitHub Marketplace. To publish a release created by this action to the Marketplace, open the release on GitHub, click **Edit release**, check **Publish this Action to the GitHub Marketplace**, and click **Update release**. When using a moving version branch (such as `@v3`), this is typically only needed when the version branch changes or when `README.md` / Marketplace metadata is updated.
+GitHub's REST API does not currently support publishing an Action release directly to the GitHub Marketplace. To publish a release created by this action to the Marketplace, open the release on GitHub, click **Edit release**, check **Publish this Action to the GitHub Marketplace**, and click **Update release**. When using a moving version branch (such as `@v4`), this is typically only needed when the version branch changes or when `README.md` / Marketplace metadata is updated.
 
 ---
 

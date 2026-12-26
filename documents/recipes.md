@@ -6,7 +6,7 @@ Practical workflow patterns for real-world repositories, followed by solutions t
 
 ### 1. GitHub Action Repository (Manual + Scheduled Releases)
 
-This mirrors how `MeilCli/bump-release-action` releases itself: manual on-demand releases via `workflow_dispatch` (with `bump`, `dry_run`, `draft`, and `pre_release` controls) combined with a twice-monthly schedule, Node 24, `pnpm`, and moving major version branches (`@v3`).
+This mirrors how `MeilCli/bump-release-action` releases itself: manual on-demand releases via `workflow_dispatch` (with `bump`, `dry_run`, `draft`, and `pre_release` controls) combined with a twice-monthly schedule, Node 24, `pnpm`, and moving major version branches (`@v4`).
 
 ```yaml
 # .github/workflows/release.yml
@@ -48,7 +48,7 @@ jobs:
       - run: pnpm install
       - run: pnpm run build
       - run: pnpm run test
-      - uses: MeilCli/bump-release-action@v3
+      - uses: MeilCli/bump-release-action@v4
         with:
           config_path: '.github/bump.yml'
           bump: ${{ github.event.inputs.bump }}
@@ -105,7 +105,7 @@ You can chain a downstream publish step using the action's outputs:
 
 ```yaml
       - id: release
-        uses: MeilCli/bump-release-action@v3
+        uses: MeilCli/bump-release-action@v4
         with:
           config_path: '.github/bump.yml'
           dry_run: ${{ github.event.inputs.dry_run }}
@@ -123,7 +123,7 @@ When `files` is configured, `bump-release-action` pushes a version-bump commit d
 2. Store it as a repository secret (e.g., `RELEASE_TOKEN`) and pass it to `github_token`:
 
 ```yaml
-      - uses: MeilCli/bump-release-action@v3
+      - uses: MeilCli/bump-release-action@v4
         with:
           config_path: '.github/bump.yml'
           github_token: ${{ secrets.RELEASE_TOKEN }}
@@ -139,7 +139,7 @@ When `files` is configured, `bump-release-action` pushes a version-bump commit d
 If your repository is hosted on GitHub Enterprise Server rather than `github.com`, specify `base_url` without a protocol prefix (`https://`):
 
 ```yaml
-      - uses: MeilCli/bump-release-action@v3
+      - uses: MeilCli/bump-release-action@v4
         with:
           config_path: '.github/bump.yml'
           base_url: 'github.example.com'
@@ -154,7 +154,7 @@ If your repository is hosted on GitHub Enterprise Server rather than `github.com
 Always verify configuration changes with `dry_run: 'true'`:
 
 ```yaml
-      - uses: MeilCli/bump-release-action@v3
+      - uses: MeilCli/bump-release-action@v4
         with:
           config_path: '.github/bump.yml'
           dry_run: 'true'

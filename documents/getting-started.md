@@ -134,7 +134,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: MeilCli/bump-release-action@v3
+      - uses: MeilCli/bump-release-action@v4
         with:
           config_path: '.github/bump.yml'
           bump: ${{ github.event.inputs.bump }}
@@ -143,7 +143,7 @@ jobs:
           pre_release: ${{ github.event.inputs.pre_release }}
 ```
 
-You can pin to the moving major branch `@v3` or to an exact [release tag](https://github.com/MeilCli/bump-release-action/releases) such as `@v3.0.17` (or a full commit SHA).
+You can pin to the moving major branch `@v4` or to an exact [release tag](https://github.com/MeilCli/bump-release-action/releases) such as `@v4.0.0` (or a full commit SHA).
 
 ## Step 3: Preview with `dry_run`
 
