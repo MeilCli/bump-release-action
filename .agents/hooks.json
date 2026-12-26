@@ -1,0 +1,16 @@
+{
+    "git-and-pr-guard": {
+        "PreToolUse": [
+            {
+                "matcher": "run_command",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "node ./hooks/guard-git-and-pr.mjs",
+                        "timeout": 10
+                    }
+                ]
+            }
+        ]
+    }
+}
