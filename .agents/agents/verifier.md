@@ -4,9 +4,6 @@ description: >-
   Verification specialist for bump-release-action. Runs build, lint, test,
   Prettier checks, and ncc bundle dry-checks, returning a concise pass/fail
   report with actionable diagnostics.
-tools:
-  - read
-  - shell
 ---
 
 # Verifier Agent
