@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 296" width="900" height="296" role="img" aria-labelledby="title desc">
+  <title id="title">Release publishing modes diagram</title>
+  <desc id="desc">Comparison of release_mode create, update and upsert, and target_tag release note regeneration for GitHub Releases.</desc>
+
+  <rect x="1" y="1" width="898" height="294" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2"/>
+  <text x="24" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="0.4" fill="#6e7781">RELEASE PUBLISHING MODES (release_mode &amp; target_tag)</text>
+
+  <!-- Card 1: create -->
+  <g>
+    <rect x="24" y="46" width="274" height="194" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <rect x="40" y="60" width="138" height="24" rx="12" fill="#ddf4ff" stroke="#0969da" stroke-width="1"/>
+    <text x="109" y="75.8" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#0550ae">create (default)</text>
+    <text x="40" y="102" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1f2328">Always creates a new Release</text>
+
+    <rect x="40" y="114" width="242" height="26" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <text x="52" y="131" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#59636e">1. Calculate SemVer &amp; changes</text>
+
+    <rect x="40" y="146" width="242" height="26" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <text x="52" y="163" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#59636e">2. Update files &amp; version branches</text>
+
+    <rect x="40" y="178" width="242" height="26" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1"/>
+    <text x="52" y="195" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0550ae">3. Call repos.createRelease</text>
+
+    <text x="40" y="226" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#6e7781">Rejects <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#1f2328">target_tag</tspan> input</text>
+  </g>
+
+  <!-- Card 2: upsert / update -->
+  <g>
+    <rect x="313" y="46" width="274" height="194" rx="10" fill="#ffffff" stroke="#1a7f37" stroke-width="1.4"/>
+    <rect x="329" y="60" width="132" height="24" rx="12" fill="#dafbe1" stroke="#1a7f37" stroke-width="1"/>
+    <text x="395" y="75.8" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#116329">upsert / update</text>
+    <text x="329" y="102" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1f2328">Maintain Draft or matching tag</text>
+
+    <rect x="329" y="114" width="242" height="26" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <text x="341" y="131" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#59636e">1. Find latest Draft or next tag</text>
+
+    <rect x="329" y="146" width="242" height="26" rx="6" fill="#dafbe1" stroke="#1a7f37" stroke-width="1"/>
+    <text x="341" y="163" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#116329">2. Found → repos.updateRelease</text>
+
+    <rect x="329" y="178" width="242" height="26" rx="6" fill="#fff8c5" stroke="#bf8700" stroke-width="1"/>
+    <text x="341" y="195" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#7d4e00">3. Missing → upsert: create / update: err</text>
+
+    <text x="329" y="226" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#6e7781"><tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#1f2328">draft: 'false'</tspan> promotes Draft</text>
+  </g>
+
+  <!-- Card 3: target_tag -->
+  <g>
+    <rect x="602" y="46" width="274" height="194" rx="10" fill="#ffffff" stroke="#8250df" stroke-width="1.4"/>
+    <rect x="618" y="60" width="192" height="24" rx="12" fill="#fbefff" stroke="#8250df" stroke-width="1"/>
+    <text x="714" y="75.8" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#6639ba">target_tag (regenerate)</text>
+    <text x="618" y="102" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1f2328">Rebuild notes for an existing tag</text>
+
+    <rect x="618" y="114" width="242" height="26" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <text x="630" y="131" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#59636e">1. Peel tag commit SHA (git.getTag)</text>
+
+    <rect x="618" y="146" width="242" height="26" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <text x="630" y="163" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#59636e">2. Walk back to closest prior Release</text>
+
+    <rect x="618" y="178" width="242" height="26" rx="6" fill="#fbefff" stroke="#8250df" stroke-width="1"/>
+    <text x="630" y="195" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#6639ba">3. Update Release body in place</text>
+
+    <text x="618" y="226" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#6e7781">Zero file edits, commits, or branch pushes</text>
+  </g>
+
+  <!-- Footer Note -->
+  <rect x="24" y="254" width="852" height="28" rx="7" fill="#ddf4ff" stroke="#0969da" stroke-width="1"/>
+  <text x="450" y="272" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#59636e">Available in GitHub Action (<tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#0550ae">release_mode</tspan>, <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#0550ae">target_tag</tspan>) and CLI (<tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#0550ae">--release-mode</tspan>, <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#0550ae">--target-tag</tspan>).</text>
+
+</svg>

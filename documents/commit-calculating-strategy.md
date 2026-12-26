@@ -123,6 +123,14 @@ To associate git history with pull requests, the action:
 
 When developing large features on long-lived `epic/*` or `develop` branches, individual feature/fix PRs target the epic branch and a single integration PR later merges `epic/*` into `branch.base-branch`.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/strategy-nested-pr-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/strategy-nested-pr-light.svg" />
+    <img alt="Nested pull request expansion strategy diagram" src="./assets/strategy-nested-pr-light.svg" />
+  </picture>
+</p>
+
 Enable `release.nested-pull-request` to expand those integration PRs into their merged child PRs for both SemVer bump calculation and release notes:
 
 ```yaml

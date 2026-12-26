@@ -114,6 +114,14 @@ If `release.commit-note-replacers` is configured, each commit subject is checked
 
 By default (`release_mode: 'create'`), every run creates a new GitHub Release. You can also update existing releases:
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/release-modes-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/release-modes-light.svg" />
+    <img alt="Release publishing modes diagram" src="./assets/release-modes-light.svg" />
+  </picture>
+</p>
+
 | Mode | Behavior |
 | :--- | :--- |
 | `'create'` *(default)* | Always creates a new GitHub Release. Rejects `target_tag`. |
