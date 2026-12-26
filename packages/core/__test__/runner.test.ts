@@ -9,7 +9,7 @@ import type { Release } from "../src/release.js";
 
 const mockCreateGitHubClient = jest.fn<(token: string, baseURL?: string) => unknown>();
 const mockGetConfigFromFile = jest.fn<(filePath: string) => Config>();
-const mockListCommits = jest.fn<(config: Config, logger?: Logger) => Promise<Commit[]>>();
+const mockListCommits = jest.fn<(config: Config, logger?: Logger, ref?: string) => Promise<Commit[]>>();
 const mockGetLatestRelease = jest.fn<(client: unknown, option: Option) => Promise<Release | null>>();
 const mockCreateRelease =
     jest.fn<
@@ -34,6 +34,14 @@ const mockEchoCurrentBranch = jest.fn<() => Promise<string>>();
 const mockPushBaseBranch = jest.fn<(option: Option, config: Config, version: string) => Promise<void>>();
 const mockPushVersionBranch = jest.fn<(option: Option, config: Config, version: string) => Promise<void>>();
 const mockReplaceVersions = jest.fn<(option: Option, config: Config, version: string, logger?: Logger) => boolean>();
+const mockValidateConfigAndFiles =
+    jest.fn<
+        (
+            configPath: string,
+            options?: { expectedVersion?: string },
+        ) => { valid: boolean; configPath: string; checkedFiles: number; issues: { kind: string; message: string }[] }
+    >();
+const mockFormatValidationResult = jest.fn<(result: unknown) => string[]>();
 
 jest.unstable_mockModule("../src/github.js", () => ({
     createGitHubClient: mockCreateGitHubClient,
@@ -73,6 +81,11 @@ jest.unstable_mockModule("../src/git.js", () => ({
 
 jest.unstable_mockModule("../src/file.js", () => ({
     replaceVersions: mockReplaceVersions,
+}));
+
+jest.unstable_mockModule("../src/validate.js", () => ({
+    validateConfigAndFiles: mockValidateConfigAndFiles,
+    formatValidationResult: mockFormatValidationResult,
 }));
 
 const { calculateVersionSummary, executeRelease } = await import("../src/runner.js");
@@ -152,6 +165,8 @@ describe("executeRelease", () => {
         mockPushBaseBranch.mockReset().mockResolvedValue(undefined);
         mockPushVersionBranch.mockReset().mockResolvedValue(undefined);
         mockCreateRelease.mockReset().mockResolvedValue('{"id":1}');
+        mockValidateConfigAndFiles.mockReset();
+        mockFormatValidationResult.mockReset();
     });
 
     test("slices commits at latest release, pushes base and version branches when files change, and returns result", async () => {
@@ -300,6 +315,63 @@ describe("executeRelease", () => {
         expect(mockCreateGitHubClient).toHaveBeenCalledWith("test-token", "github.com");
         expect(result.nextVersion).toBe("1.1.0");
     });
+
+    test("runs offline validation without git or GitHub API when validateOnly is true", async () => {
+        mockValidateConfigAndFiles.mockReturnValueOnce({
+            valid: true,
+            configPath: ".github/bump.yml",
+            checkedFiles: 2,
+            issues: [],
+        });
+        mockFormatValidationResult.mockReturnValueOnce(["Validation passed"]);
+
+        const result = await executeRelease(makeOption({ validateOnly: true, expectedVersion: "1.0.0" }), { logger });
+
+        expect(result).toEqual({ currentVersion: "", nextVersion: "", release: "" });
+        expect(mockValidateConfigAndFiles).toHaveBeenCalledWith(".github/bump.yml", { expectedVersion: "1.0.0" });
+        expect(mockInfo).toHaveBeenCalledWith("Validation passed");
+        expect(mockCreateGitHubClient).not.toHaveBeenCalled();
+        expect(mockEchoCurrentBranch).not.toHaveBeenCalled();
+        expect(mockListCommits).not.toHaveBeenCalled();
+    });
+
+    test("throws formatted errors when validateOnly is true and validation fails (and forwards null expectedVersion as undefined)", async () => {
+        mockValidateConfigAndFiles.mockReturnValueOnce({
+            valid: false,
+            configPath: ".github/bump.yml",
+            checkedFiles: 1,
+            issues: [{ kind: "missing_file", message: "missing" }],
+        });
+        mockFormatValidationResult.mockReturnValueOnce(["Validation failed", "- [missing_file] missing"]);
+
+        await expect(
+            executeRelease(makeOption({ validateOnly: true, expectedVersion: null }), { logger }),
+        ).rejects.toThrow("Validation failed\n- [missing_file] missing");
+        expect(mockValidateConfigAndFiles).toHaveBeenCalledWith(".github/bump.yml", { expectedVersion: undefined });
+        expect(mockCreateGitHubClient).not.toHaveBeenCalled();
+    });
+
+    test("skips branch check and lists commits from HEAD when skipBranchCheck is true with dryRun", async () => {
+        const config = makeConfig("master");
+        mockGetConfigFromFile.mockReturnValueOnce(config);
+
+        await executeRelease(makeOption({ skipBranchCheck: true, dryRun: true }), { logger });
+
+        expect(mockEchoCurrentBranch).not.toHaveBeenCalled();
+        expect(mockListCommits).toHaveBeenCalledWith(config, logger, "HEAD");
+    });
+
+    test("rejects skipBranchCheck when dryRun is false before any mutations", async () => {
+        await expect(executeRelease(makeOption({ skipBranchCheck: true, dryRun: false }), { logger })).rejects.toThrow(
+            "skipBranchCheck can only be used when dryRun is true",
+        );
+
+        expect(mockListCommits).not.toHaveBeenCalled();
+        expect(mockReplaceVersions).not.toHaveBeenCalled();
+        expect(mockPushBaseBranch).not.toHaveBeenCalled();
+        expect(mockPushVersionBranch).not.toHaveBeenCalled();
+        expect(mockCreateRelease).not.toHaveBeenCalled();
+    });
 });
 
 describe("calculateVersionSummary", () => {
@@ -326,6 +398,8 @@ describe("calculateVersionSummary", () => {
         mockPushBaseBranch.mockReset();
         mockPushVersionBranch.mockReset();
         mockCreateRelease.mockReset();
+        mockValidateConfigAndFiles.mockReset();
+        mockFormatValidationResult.mockReset();
     });
 
     test("slices commits at latestRelease, returns summary with config, and performs no mutations or branch check", async () => {
@@ -335,6 +409,7 @@ describe("calculateVersionSummary", () => {
 
         const summary = await calculateVersionSummary(option, { logger });
 
+        expect(mockListCommits).toHaveBeenCalledWith(config, logger);
         expect(mockListPullRequests).toHaveBeenCalledWith(fakeClient, option, config, [commitNew]);
         expect(summary).toEqual({
             currentVersion: "1.0.0",
@@ -348,6 +423,15 @@ describe("calculateVersionSummary", () => {
         expect(mockPushBaseBranch).not.toHaveBeenCalled();
         expect(mockPushVersionBranch).not.toHaveBeenCalled();
         expect(mockCreateRelease).not.toHaveBeenCalled();
+    });
+
+    test("lists commits from HEAD when skipBranchCheck is true", async () => {
+        const config = makeConfig("main");
+        mockGetConfigFromFile.mockReturnValueOnce(config);
+
+        await calculateVersionSummary(makeOption({ skipBranchCheck: true }), { logger });
+
+        expect(mockListCommits).toHaveBeenCalledWith(config, logger, "HEAD");
     });
 
     test("slices to empty commit array when HEAD matches latestRelease commitSha (index === 0)", async () => {

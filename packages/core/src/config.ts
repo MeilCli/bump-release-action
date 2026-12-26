@@ -250,9 +250,9 @@ export function getConfigFromYaml(text: string): Config {
         patch: patch,
     };
     const files: ConfigFile[] = [];
-    if (root?.files != undefined) {
+    if (Array.isArray(root?.files)) {
         for (const file of root.files) {
-            if (file["file-path"] == undefined || file.line == undefined) {
+            if (file == null || file["file-path"] == undefined || file.line == undefined) {
                 continue;
             }
             files.push({

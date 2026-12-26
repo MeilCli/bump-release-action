@@ -8,8 +8,9 @@ export interface Commit {
     message: string;
 }
 
-export async function listCommits(config: Config, logger: Logger = noopLogger): Promise<Commit[]> {
-    const result = await execGit(["--no-pager", "log", config.branch.baseBranch, "--pretty=format:%H %at %s"], {
+export async function listCommits(config: Config, logger: Logger = noopLogger, ref?: string): Promise<Commit[]> {
+    const targetRef = ref ?? config.branch.baseBranch;
+    const result = await execGit(["--no-pager", "log", targetRef, "--pretty=format:%H %at %s"], {
         ignoreReturnCode: true,
     });
 
