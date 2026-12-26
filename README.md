@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./documents/assets/header-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="./documents/assets/header-light.svg" />
-    <img alt="bump-release-action — GitHub Action for Semantic Versioning & Automated Releases" src="./documents/assets/header-light.svg" />
+    <img alt="bump-release-action — GitHub Action &amp; CLI for Semantic Versioning &amp; Automated Releases" src="./documents/assets/header-light.svg" />
   </picture>
 </p>
 
