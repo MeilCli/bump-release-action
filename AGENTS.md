@@ -35,7 +35,8 @@ This repository implements `MeilCli/bump-release-action`, a TypeScript GitHub Ac
 ## Codebase Structure & Conventions
 
 - `action.yml` — Action inputs, outputs, and `node24` entrypoint (`dist/index.js`)
-- `src/main.ts` — Action orchestration entrypoint
+- `src/main.ts` — Action entrypoint invoking `run()` from `src/runner.ts`
+- `src/runner.ts` — Action orchestration workflow (`run()`)
 - `src/option.ts` — Parses GitHub Action inputs from `@actions/core`
 - `src/config.ts` — Parses YAML configuration (`.github/bump.yml`) and defines defaults
 - `src/commit.ts` — Lists and parses git commits via `@actions/exec`

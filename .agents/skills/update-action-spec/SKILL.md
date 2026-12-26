@@ -15,8 +15,8 @@ Use this checklist whenever changing Action inputs/outputs, `.github/bump.yml` c
 
 1. **Action metadata**: Update `inputs` or `outputs` in `action.yml` (keep descriptions accurate and defaults explicit).
 2. **Input parsing**: Update `Option` and `getOption()` in `src/option.ts` (note relative imports in `src/` must use `.js` extensions).
-3. **Output emission**: Update `core.setOutput(...)` calls in `src/main.ts` if outputs changed.
-4. **Tests**: Update test helper factories (`createOption` in `__test__/release.test.ts`, `__test__/version.test.ts`, etc.) and add unit tests covering new inputs/defaults.
+3. **Output emission**: Update `core.setOutput(...)` calls in `src/runner.ts` if outputs changed.
+4. **Tests**: Update shared test fixture builders (`__test__/helpers/fixtures.ts`) and add unit tests covering new inputs/defaults in `__test__/option.test.ts` and `__test__/main.test.ts`.
 5. **Documentation**: Update the inputs/outputs tables and usage examples in `README.md`.
 
 ## When Changing `bump.yml` Configuration Options
