@@ -1,0 +1,165 @@
+import * as fs from "node:fs";
+import { beforeEach, describe, expect, jest, test } from "@jest/globals";
+import type {
+    ExecGitOptions,
+    ExecGitResult,
+    Option,
+    RunDependencies,
+    RunResult,
+    VersionSummary,
+} from "@meilcli/bump-release-core";
+
+const mockExecuteRelease = jest.fn<(option: Option, deps?: RunDependencies) => Promise<RunResult>>();
+const mockCalculateVersionSummary = jest.fn<(option: Option, deps?: RunDependencies) => Promise<VersionSummary>>();
+const mockExecGit = jest.fn<(args: string[], options?: ExecGitOptions) => Promise<ExecGitResult>>();
+
+jest.unstable_mockModule("@meilcli/bump-release-core", () => ({
+    executeRelease: mockExecuteRelease,
+    calculateVersionSummary: mockCalculateVersionSummary,
+    execGit: mockExecGit,
+    versionList: ["major", "minor", "patch"],
+}));
+
+const { CLI_VERSION, runCli } = await import("../src/cli.js");
+
+function createCaptureIo(env: NodeJS.ProcessEnv = {}) {
+    const stdoutLines: string[] = [];
+    const stderrLines: string[] = [];
+    return {
+        io: {
+            stdout: (line: string) => stdoutLines.push(line),
+            stderr: (line: string) => stderrLines.push(line),
+            env,
+        },
+        stdoutLines,
+        stderrLines,
+    };
+}
+
+describe("runCli", () => {
+    beforeEach(() => {
+        mockExecuteRelease.mockReset();
+        mockCalculateVersionSummary.mockReset();
+        mockExecGit.mockReset().mockResolvedValue({ exitCode: 1, stdout: "", stderr: "" });
+    });
+
+    test("prints help text and returns 0 on --help", async () => {
+        const { io, stdoutLines, stderrLines } = createCaptureIo();
+
+        const code = await runCli(["--help"], io);
+
+        expect(code).toBe(0);
+        expect(stdoutLines.join("\n")).toContain("Usage: bump-release");
+        expect(stderrLines).toEqual([]);
+    });
+
+    test("prints CLI version matching packages/cli/package.json and returns 0 on --version", async () => {
+        const pkgJson = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+            version: string;
+        };
+        const { io, stdoutLines } = createCaptureIo();
+
+        const code = await runCli(["--version"], io);
+
+        expect(code).toBe(0);
+        expect(CLI_VERSION).toBe(pkgJson.version);
+        expect(stdoutLines).toEqual([pkgJson.version]);
+    });
+
+    test("executes run command, forwards parsed options, and routes warning/error logger calls to stderr", async () => {
+        const { io, stdoutLines, stderrLines } = createCaptureIo({
+            GITHUB_REPOSITORY: "MeilCli/demo",
+            GITHUB_TOKEN: "ghp_test",
+        });
+        mockExecuteRelease.mockImplementationOnce(async (_option, deps) => {
+            deps?.logger?.info("release log");
+            deps?.logger?.warning("deprecated option");
+            deps?.logger?.error("minor issue");
+            return { currentVersion: "1.0.0", nextVersion: "1.1.0", release: '{"id":1}' };
+        });
+
+        const code = await runCli(["run", "--dry-run", "--bump", "minor", "--draft"], io);
+
+        expect(code).toBe(0);
+        expect(mockExecuteRelease).toHaveBeenCalledWith(
+            expect.objectContaining({
+                repository: "MeilCli/demo",
+                baseURL: "github.com",
+                githubToken: "ghp_test",
+                configPath: ".github/bump.yml",
+                bump: "minor",
+                dryRun: true,
+                draft: true,
+                preRelease: false,
+            }),
+            expect.objectContaining({ logger: expect.anything() }),
+        );
+        expect(stdoutLines).toEqual(["release log"]);
+        expect(stderrLines).toEqual(["warning: deprecated option", "error: minor issue"]);
+    });
+
+    test("routes info/warning/error logs to stderr and emits pure JSON on stdout when --json is set", async () => {
+        const { io, stdoutLines, stderrLines } = createCaptureIo({
+            GITHUB_REPOSITORY: "MeilCli/demo",
+            GITHUB_TOKEN: "ghp_test",
+        });
+        mockExecuteRelease.mockImplementationOnce(async (_option, deps) => {
+            deps?.logger?.info("diagnostic log");
+            deps?.logger?.warning("careful");
+            deps?.logger?.error("problem");
+            return { currentVersion: "1.0.0", nextVersion: "1.0.1", release: "" };
+        });
+
+        const code = await runCli(["--dry-run", "--json"], io);
+
+        expect(code).toBe(0);
+        expect(stderrLines).toEqual(["diagnostic log", "warning: careful", "error: problem"]);
+        expect(stdoutLines).toEqual([JSON.stringify({ currentVersion: "1.0.0", nextVersion: "1.0.1", release: "" })]);
+    });
+
+    test("executes version command in text and JSON modes without invoking executeRelease or git config", async () => {
+        const env = { GITHUB_REPOSITORY: "MeilCli/demo", GITHUB_TOKEN: "ghp_test" };
+        mockCalculateVersionSummary.mockResolvedValue({
+            currentVersion: "2.0.0",
+            nextVersion: "2.1.0",
+            latestRelease: null,
+            changes: [],
+            config: {} as VersionSummary["config"],
+        });
+
+        const textCapture = createCaptureIo(env);
+        expect(await runCli(["version", "--bump", "minor"], textCapture.io)).toBe(0);
+        expect(textCapture.stdoutLines).toEqual(["current version: 2.0.0", "next version: 2.1.0"]);
+        expect(textCapture.stderrLines).toEqual([]);
+        expect(mockCalculateVersionSummary).toHaveBeenCalledWith(
+            expect.objectContaining({
+                repository: "MeilCli/demo",
+                bump: "minor",
+                dryRun: true,
+            }),
+        );
+        expect(mockExecuteRelease).not.toHaveBeenCalled();
+        expect(mockExecGit).not.toHaveBeenCalled();
+
+        const jsonCapture = createCaptureIo(env);
+        expect(await runCli(["version", "--json"], jsonCapture.io)).toBe(0);
+        expect(jsonCapture.stdoutLines).toEqual([JSON.stringify({ currentVersion: "2.0.0", nextVersion: "2.1.0" })]);
+        expect(jsonCapture.stderrLines).toEqual([]);
+    });
+
+    test("returns exit code 1 and prints error to stderr on invalid arguments, Error throws, and non-Error throws", async () => {
+        const invalidCapture = createCaptureIo();
+        expect(await runCli(["unknown-cmd"], invalidCapture.io)).toBe(1);
+        expect(invalidCapture.stderrLines[0]).toMatch(/Error: Unknown command: unknown-cmd/);
+
+        const failCapture = createCaptureIo({ GITHUB_REPOSITORY: "MeilCli/demo", GITHUB_TOKEN: "ghp_test" });
+        mockExecuteRelease.mockRejectedValueOnce(new Error("boom"));
+        expect(await runCli(["run"], failCapture.io)).toBe(1);
+        expect(failCapture.stderrLines).toContain("Error: boom");
+
+        const nonErrorCapture = createCaptureIo({ GITHUB_REPOSITORY: "MeilCli/demo", GITHUB_TOKEN: "ghp_test" });
+        mockExecuteRelease.mockRejectedValueOnce("string failure");
+        expect(await runCli(["run"], nonErrorCapture.io)).toBe(1);
+        expect(nonErrorCapture.stderrLines).toContain("Error: string failure");
+    });
+});

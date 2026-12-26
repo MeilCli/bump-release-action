@@ -75,7 +75,7 @@ jest.unstable_mockModule("../src/file.js", () => ({
     replaceVersions: mockReplaceVersions,
 }));
 
-const { executeRelease } = await import("../src/runner.js");
+const { calculateVersionSummary, executeRelease } = await import("../src/runner.js");
 
 function makeOption(overrides: Partial<Option> = {}): Option {
     return {
@@ -299,5 +299,95 @@ describe("executeRelease", () => {
 
         expect(mockCreateGitHubClient).toHaveBeenCalledWith("test-token", "github.com");
         expect(result.nextVersion).toBe("1.1.0");
+    });
+});
+
+describe("calculateVersionSummary", () => {
+    const fakeClient = { rest: {} };
+    const commitNew: Commit = { sha: "sha-new", unixTime: 200, message: "feature: new" };
+    const commitRelease: Commit = { sha: "sha-release", unixTime: 100, message: "v1.0.0" };
+    const commitOld: Commit = { sha: "sha-old", unixTime: 50, message: "init" };
+    const sampleChanges: Changes[] = [{ type: "commit", unixTime: 200, value: commitNew }];
+    const mockInfo = jest.fn<(message: string) => void>();
+    const logger: Logger = { info: mockInfo, warning: jest.fn(), error: jest.fn() };
+
+    beforeEach(() => {
+        mockInfo.mockReset();
+        mockCreateGitHubClient.mockReset().mockReturnValue(fakeClient);
+        mockGetConfigFromFile.mockReset().mockReturnValue(makeConfig("master"));
+        mockEchoCurrentBranch.mockReset();
+        mockListCommits.mockReset().mockResolvedValue([commitNew, commitRelease, commitOld]);
+        mockGetLatestRelease.mockReset().mockResolvedValue({ tagName: "v1.0.0", commitSha: "sha-release" });
+        mockListPullRequests.mockReset().mockResolvedValue([[commitNew, null]]);
+        mockCalculateChanges.mockReset().mockReturnValue(sampleChanges);
+        mockCalculateCurrentVersion.mockReset().mockReturnValue("1.0.0");
+        mockCalculateNextVersion.mockReset().mockReturnValue("1.1.0");
+        mockReplaceVersions.mockReset();
+        mockPushBaseBranch.mockReset();
+        mockPushVersionBranch.mockReset();
+        mockCreateRelease.mockReset();
+    });
+
+    test("slices commits at latestRelease, returns summary with config, and performs no mutations or branch check", async () => {
+        const config = makeConfig("main");
+        const option = makeOption();
+        mockGetConfigFromFile.mockReturnValueOnce(config);
+
+        const summary = await calculateVersionSummary(option, { logger });
+
+        expect(mockListPullRequests).toHaveBeenCalledWith(fakeClient, option, config, [commitNew]);
+        expect(summary).toEqual({
+            currentVersion: "1.0.0",
+            nextVersion: "1.1.0",
+            latestRelease: { tagName: "v1.0.0", commitSha: "sha-release" },
+            changes: sampleChanges,
+            config,
+        });
+        expect(mockEchoCurrentBranch).not.toHaveBeenCalled();
+        expect(mockReplaceVersions).not.toHaveBeenCalled();
+        expect(mockPushBaseBranch).not.toHaveBeenCalled();
+        expect(mockPushVersionBranch).not.toHaveBeenCalled();
+        expect(mockCreateRelease).not.toHaveBeenCalled();
+    });
+
+    test("slices to empty commit array when HEAD matches latestRelease commitSha (index === 0)", async () => {
+        mockGetLatestRelease.mockResolvedValueOnce({ tagName: "v1.0.0", commitSha: commitNew.sha });
+
+        await calculateVersionSummary(makeOption(), { logger });
+
+        expect(mockListPullRequests).toHaveBeenCalledWith(fakeClient, expect.anything(), expect.anything(), []);
+    });
+
+    test("passes all commits unsliced when latestRelease is null or commitSha is missing", async () => {
+        mockGetLatestRelease.mockResolvedValueOnce(null);
+        await calculateVersionSummary(makeOption(), { logger });
+        expect(mockListPullRequests).toHaveBeenLastCalledWith(fakeClient, expect.anything(), expect.anything(), [
+            commitNew,
+            commitRelease,
+            commitOld,
+        ]);
+
+        mockGetLatestRelease.mockResolvedValueOnce({ tagName: "v1.0.0", commitSha: "missing-sha" });
+        await calculateVersionSummary(makeOption(), { logger });
+        expect(mockListPullRequests).toHaveBeenLastCalledWith(fakeClient, expect.anything(), expect.anything(), [
+            commitNew,
+            commitRelease,
+            commitOld,
+        ]);
+    });
+
+    test("supports injected deps.client and omitted deps", async () => {
+        const injectedClient = { rest: { custom: true } } as unknown as Parameters<
+            typeof calculateVersionSummary
+        >[1] extends { client?: infer C } | undefined
+            ? NonNullable<C>
+            : never;
+
+        await calculateVersionSummary(makeOption(), { client: injectedClient });
+        expect(mockCreateGitHubClient).not.toHaveBeenCalled();
+        expect(mockGetLatestRelease).toHaveBeenCalledWith(injectedClient, expect.anything());
+
+        await calculateVersionSummary(makeOption());
+        expect(mockCreateGitHubClient).toHaveBeenCalledWith("test-token", "github.com");
     });
 });

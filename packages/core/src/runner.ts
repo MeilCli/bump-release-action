@@ -1,14 +1,22 @@
 import { Option } from "./option.js";
-import { getConfigFromFile } from "./config.js";
+import { Config, getConfigFromFile } from "./config.js";
 import { createGitHubClient, GitHubClient } from "./github.js";
 import { listCommits } from "./commit.js";
-import { getLatestRelease, createRelease } from "./release.js";
+import { getLatestRelease, createRelease, Release } from "./release.js";
 import { listPullRequests } from "./pull_request.js";
-import { calculateChanges } from "./calculate.js";
+import { calculateChanges, Changes } from "./calculate.js";
 import { calculateNextVersion, calculateCurrentVersion } from "./version.js";
 import { echoCurrentBranch, pushVersionBranch, pushBaseBranch } from "./git.js";
 import { replaceVersions } from "./file.js";
 import { Logger, noopLogger } from "./logger.js";
+
+export interface VersionSummary {
+    currentVersion: string;
+    nextVersion: string;
+    latestRelease: Release | null;
+    changes: Changes[];
+    config: Config;
+}
 
 export interface RunResult {
     currentVersion: string;
@@ -21,16 +29,12 @@ export interface RunDependencies {
     client?: GitHubClient;
 }
 
-export async function executeRelease(option: Option, deps: RunDependencies = {}): Promise<RunResult> {
-    const logger = deps.logger ?? noopLogger;
-    const config = getConfigFromFile(option.configPath);
-    const client = deps.client ?? createGitHubClient(option.githubToken, option.baseURL);
-
-    const currentBranch = await echoCurrentBranch();
-    if (currentBranch != config.branch.baseBranch) {
-        throw new Error(`current branch(${currentBranch}) is not base branch(${config.branch.baseBranch})`);
-    }
-
+async function calculateVersionSummaryWithContext(
+    option: Option,
+    config: Config,
+    client: GitHubClient,
+    logger: Logger,
+): Promise<VersionSummary> {
     let commits = await listCommits(config, logger);
     const latestRelease = await getLatestRelease(client, option);
     if (latestRelease != null) {
@@ -43,6 +47,40 @@ export async function executeRelease(option: Option, deps: RunDependencies = {})
     const changes = calculateChanges(config, commitAndPullRequests);
     const currentVersion = calculateCurrentVersion(config, latestRelease);
     const nextVersion = calculateNextVersion(option, config, latestRelease, changes);
+
+    return {
+        currentVersion,
+        nextVersion,
+        latestRelease,
+        changes,
+        config,
+    };
+}
+
+export async function calculateVersionSummary(option: Option, deps: RunDependencies = {}): Promise<VersionSummary> {
+    const logger = deps.logger ?? noopLogger;
+    const config = getConfigFromFile(option.configPath);
+    const client = deps.client ?? createGitHubClient(option.githubToken, option.baseURL);
+
+    return calculateVersionSummaryWithContext(option, config, client, logger);
+}
+
+export async function executeRelease(option: Option, deps: RunDependencies = {}): Promise<RunResult> {
+    const logger = deps.logger ?? noopLogger;
+    const config = getConfigFromFile(option.configPath);
+    const client = deps.client ?? createGitHubClient(option.githubToken, option.baseURL);
+
+    const currentBranch = await echoCurrentBranch();
+    if (currentBranch != config.branch.baseBranch) {
+        throw new Error(`current branch(${currentBranch}) is not base branch(${config.branch.baseBranch})`);
+    }
+
+    const { currentVersion, nextVersion, changes } = await calculateVersionSummaryWithContext(
+        option,
+        config,
+        client,
+        logger,
+    );
 
     const hasChanges = replaceVersions(option, config, nextVersion, logger);
     if (hasChanges) {
