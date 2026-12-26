@@ -167,7 +167,7 @@ If you distribute your action on the GitHub Marketplace:
 1. Open the GitHub Release created by `bump-release-action`.
 2. Click **Edit release**, check **Publish this Action to the GitHub Marketplace**, and click **Update release**.
 
-If your consumers reference a moving major version branch (such as `@v3`), you generally only need to republish a release on Marketplace when the major version branch changes or when your `README.md` / `action.yml` Marketplace metadata is updated.
+If your consumers reference a moving major version branch (such as `@v4`), you generally only need to republish a release on Marketplace when the major version branch changes or when your `README.md` / `action.yml` Marketplace metadata is updated.
 
 ## Related Guides
 
