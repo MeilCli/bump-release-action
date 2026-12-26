@@ -323,3 +323,46 @@ test("calculateNextVersionOverrideDefaultBump", () => {
         ),
     ).toBe("3.0.0");
 });
+
+test("calculateNextVersionPrioritizesHighestLabelWithinSinglePullRequest", () => {
+    expect(
+        calculateNextVersion(
+            createOption(null),
+            createConfig(undefined, undefined, "patch"),
+            createRelease("v2.1.1"),
+            createChanges([["patch", "minor"]]),
+        ),
+    ).toBe("2.2.0");
+    expect(
+        calculateNextVersion(
+            createOption(null),
+            createConfig(undefined, undefined, "patch"),
+            createRelease("v2.1.1"),
+            createChanges([["patch", "major"]]),
+        ),
+    ).toBe("3.0.0");
+    expect(
+        calculateNextVersion(
+            createOption(null),
+            createConfig(undefined, undefined, "patch"),
+            createRelease("v2.1.1"),
+            createChanges([["minor", "major"]]),
+        ),
+    ).toBe("3.0.0");
+    expect(
+        calculateNextVersion(
+            createOption(null),
+            createConfig(undefined, undefined, "patch"),
+            createRelease("v2.1.1"),
+            createChanges([["minor", "patch"]]),
+        ),
+    ).toBe("2.2.0");
+    expect(
+        calculateNextVersion(
+            createOption(null),
+            createConfig(undefined, undefined, "patch"),
+            createRelease("v2.1.1"),
+            createChanges([["minor"], ["patch", "major"]]),
+        ),
+    ).toBe("3.0.0");
+});

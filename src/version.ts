@@ -47,14 +47,13 @@ export function calculateNextVersion(
                 }
                 if (config.bump.minor.labels.includes(label)) {
                     bump = "minor";
-                    break;
+                    continue;
                 }
                 if (bump == "minor") {
                     continue;
                 }
                 if (config.bump.patch.labels.includes(label)) {
                     bump = "patch";
-                    break;
                 }
             }
         } else if (change.type == "commit") {
