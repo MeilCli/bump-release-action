@@ -304,7 +304,7 @@ const expectSkipBody = `## Title
 - bug: menu (https://github.com/MeilCli/bump-release-action/commit/bug: menu)
 - PR-pr-2 ([#0](https://github.com/MeilCli/bump-release-action)) @MeilCli`.replace("\r\n", "\n");
 
-test("testCreateReleaseBody1", () => {
+test("testCreateReleaseBodyWithSkipLabel", () => {
     const option = createOption();
     const config = createConfig();
     const commitAndPullRequests = createCommitAndPullRequests([

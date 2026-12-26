@@ -65,8 +65,7 @@
             "^.+\\.ts$": [
                 "ts-jest",
                 {
-                    "useESM": true,
-                    "isolatedModules": true
+                    "useESM": true
                 }
             ]
         },
