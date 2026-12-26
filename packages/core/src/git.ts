@@ -4,6 +4,9 @@ import { Config } from "./config.js";
 import { execGit } from "./exec.js";
 
 function assertSafeBranchRef(branch: string): string {
+    if (branch.startsWith("--")) {
+        throw new Error(`invalid branch name: ${branch}`);
+    }
     if (branch.length === 0 || branch.startsWith("-")) {
         throw new Error(`invalid branch name: ${branch}`);
     }
@@ -75,6 +78,9 @@ export async function pushBaseBranch(option: Option, config: Config, version: st
     const pullRef = baseBranch.startsWith("refs/heads/")
         ? `refs/heads/${baseBranch.slice("refs/heads/".length)}`
         : `refs/heads/${baseBranch}`;
+    if (!pullRef.startsWith("refs/heads/")) {
+        throw new Error(`invalid branch name: ${baseBranch}`);
+    }
     await execGit(["config", "--local", "--", "user.name", option.commitUser]);
     await execGit(["config", "--local", "--", "user.email", option.commitEmail]);
     await execGit(["config", "pull.ff", "only"]);
