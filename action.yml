@@ -1,47 +1,47 @@
 name: 'Bump version and publish release action'
-description: 'This action is bump version from latest release, publish release with changes note and push to version branch'
+description: 'Calculate the next SemVer, update versioned files, push version branches, and publish a GitHub Release'
 author: 'MeilCli'
 branding:
   icon: package
   color: gray-dark
 inputs:
   repository:
-    description: 'running repository, format: owner/repository'
+    description: 'Target repository in owner/repository format'
     required: true
     default: ${{ github.repository }}
   github_token:
-    description: 'github token, using to read and write repository'
+    description: 'GitHub token used to read PRs/releases and push commits, branches, and releases'
     required: true
     default: ${{ github.token }}
   commit_user:
-    description: 'the commit user'
+    description: 'Git author name used for commits and merges'
     required: true
     default: 'github-action'
   commit_email:
-    description: 'the commit user`s email'
+    description: 'Git author email used for commits and merges'
     required: true
     default: '41898282+github-actions[bot]@users.noreply.github.com'
   config_path:
-    description: 'config file path'
+    description: 'Path to the YAML configuration file (for example, .github/bump.yml)'
     required: true
   bump:
-    description: 'how to bump version, value: major or minor or patch or empty string'
+    description: 'Manual bump override: major, minor, patch, or empty string for automatic calculation'
   dry_run:
-    description: 'if true, not create and push this changes, and output release informations'
+    description: 'If true, skips file writes, git pushes, and release creation while logging planned output'
   draft:
-    description: 'if true, create release as draft'
+    description: 'If true, creates the GitHub Release as a draft'
   pre_release:
-    description: 'if true, create release as pre release'
+    description: 'If true, marks the GitHub Release as a prerelease'
   base_url:
-    description: 'The where the repo is hosted.'
+    description: 'Hostname where the repository is hosted (for example, github.com)'
     default: 'github.com'
 outputs:
   current_version:
-    description: 'calculated current version'
+    description: 'Resolved current Semantic Version before bumping'
   next_version:
-    description: 'calculated next version'
+    description: 'Calculated next Semantic Version for the release'
   release:
-    description: 'the response json of created release'
+    description: 'JSON response returned by the GitHub createRelease API (empty string on dry_run)'
 runs:
   using: 'node24'
   main: 'dist/index.js'

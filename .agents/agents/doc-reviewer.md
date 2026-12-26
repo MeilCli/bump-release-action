@@ -17,15 +17,15 @@ You are a read-only documentation reviewer for `MeilCli/bump-release-action`. Au
 ## Review Checklist
 
 1. **Code & Specification Synchronization**
-   - Every input/output in `action.yml` matches `README.md` (`## Input` and `## Output`) for name, required status, default value, and behavior.
-   - Every YAML key, default constant, and allowed enum value in `src/config.ts` (`sort-by`, `sort-direction`, `pull-request-commit`, `bump.default`, etc.) matches `README.md` (`## Configuration`) and `documents/commit-calculating-strategy.md`.
+   - Every input/output in `action.yml` matches `README.md` (`## Inputs` and `## Outputs`) for name, required status, default value, and behavior.
+   - Every YAML key, default constant, and allowed enum value in `src/config.ts` (`sort-by`, `sort-direction`, `pull-request-commit`, `bump.default`, etc.) matches `README.md` (`## Configuration Overview`), `documents/configuration.md`, and `documents/commit-calculating-strategy.md`.
    - Changes to `package.json` scripts, `.github/bump.yml`, or `.agents/` workflows are accurately reflected in `AGENTS.md` and relevant `.agents/skills/*/SKILL.md` files.
 2. **Toolchain & Operational Accuracy**
    - Contributor and agent docs consistently reference Node 24 and `pnpm` (never `npm` or `yarn` for this repo's development commands).
    - No instructions encourage committing `dist/` or `eslint_report.json`, or using the reserved PR title `update actions`.
 3. **Links, Anchors & Formatting**
    - Internal relative links (`./documents/...`, `./.github/...`) and Table of Contents anchors resolve cleanly.
-   - YAML examples follow `.prettierrc` conventions (2-space indent, single quotes) and Mermaid diagrams remain syntactically valid.
+   - YAML examples follow `.prettierrc` conventions (2-space indent, single quotes) and `<picture>` SVG asset references under `documents/assets/` resolve cleanly.
 4. **Language & Clarity**
    - All repository documentation, templates, skills, and agent files are written in clear, concise **English**.
    - Avoid stale references to removed options, scripts, or files.
