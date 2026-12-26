@@ -10,7 +10,8 @@
         "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest",
         "lint": "eslint src/**/*.ts __test__/**/*.test.ts",
         "lint:report": "eslint --output-file eslint_report.json --format json src/**/*.ts __test__/**/*.test.ts",
-        "check": "pnpm run build && pnpm run lint && pnpm run test"
+        "test:hooks": "node --test .agents/hooks/*.test.mjs",
+        "check": "pnpm run build && pnpm run lint && pnpm run test && pnpm run test:hooks"
     },
     "keywords": [],
     "author": "",

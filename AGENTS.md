@@ -25,11 +25,12 @@ This repository implements `MeilCli/bump-release-action`, a TypeScript GitHub Ac
 - **Runtime**: Node 24 (`action.yml` uses `node24`; `.agents/environment.json` provisions Node 24 and `pnpm`).
 - **Package manager**: Use `pnpm` exclusively (`pnpm-lock.yaml`). Do not use `npm` or `yarn`.
 - Run verification before committing or opening a PR (see `.agents/skills/verify-changes/SKILL.md`):
-  - `pnpm run check` — runs `build`, `lint`, and `test` in sequence
+  - `pnpm run check` — runs `build`, `lint`, `test`, and `test:hooks` in sequence
   - `pnpm run build` — TypeScript compile (`tsc` -> `lib/`)
   - `pnpm run lint` — ESLint + Prettier check on `src/**/*.ts` and `__test__/**/*.test.ts`
   - `pnpm run test` — Jest ESM suite (`NODE_OPTIONS=--experimental-vm-modules jest`)
-  - `pnpm run pack` — dry-check `@vercel/ncc` bundling when `src/` or dependencies change, then restore `dist/` with `git checkout -- dist/` before committing.
+  - `pnpm run test:hooks` — Node test suite for `.agents/hooks/` guardrails
+  - `pnpm run pack` — dry-check `@vercel/ncc` bundling and `dist/index.js` smoke check when `src/` or dependencies change, then restore `dist/` with `git checkout -- dist/` before committing.
 
 ## Codebase Structure & Conventions
 
@@ -53,7 +54,7 @@ This repository implements `MeilCli/bump-release-action`, a TypeScript GitHub Ac
 Follow these agent steps in order for repository changes:
 
 1. **Branch & Implement**: Create a working branch from `master` and implement the change (in English).
-2. **Verify**: Run `.agents/skills/verify-changes/SKILL.md` (`pnpm run check`, plus `pnpm run pack && git checkout -- dist/` when `src/` or dependencies changed).
+2. **Verify**: Run `.agents/skills/verify-changes/SKILL.md` (`pnpm run check`, plus `pnpm run pack` + bundle smoke check + `git checkout -- dist/` when `src/` or dependencies changed).
 3. **Review**: Run `.agents/skills/review-changes/SKILL.md` to invoke the applicable read-only specialist reviewers (`code-reviewer`, `doc-reviewer`, `test-reviewer`) in parallel, resolve all `[BLOCKING]` findings, and re-verify.
 4. **Create PR**: Run `.agents/skills/create-pull-request/SKILL.md` (with `pr-reviewer` gate) and attach the `.github/bump.yml` release label(s).
 
@@ -67,15 +68,16 @@ Follow these agent steps in order for repository changes:
 Use the following workspace skills and agent definitions under `.agents/`:
 
 - **Skills** (`.agents/skills/`):
-  - `verify-changes` (`.agents/skills/verify-changes/SKILL.md`) — Standard build, lint, format, test, and `ncc` pack dry-check workflow
+  - `verify-changes` (`.agents/skills/verify-changes/SKILL.md`) — Standard build, lint, format, test, hook tests, and `ncc` pack + smoke dry-check workflow
   - `review-changes` (`.agents/skills/review-changes/SKILL.md`) — Diff-based routing and parallel execution of code, documentation, and test code reviews
   - `create-pull-request` (`.agents/skills/create-pull-request/SKILL.md`) — Branch, commit, `.github/bump.yml`-driven label selection, and `gh pr create` workflow
-  - `update-action-spec` (`.agents/skills/update-action-spec/SKILL.md`) — Checklist for keeping `action.yml`, `src/option.ts`, `src/config.ts`, tests, and `README.md` synchronized
+  - `address-pr-feedback` (`.agents/skills/address-pr-feedback/SKILL.md`) — Inspecting `CI-PR` and `Lint Report` check runs, failed logs, and PR review comments
+  - `update-action-spec` (`.agents/skills/update-action-spec/SKILL.md`) — Checklist for keeping `action.yml`, `src/option.ts`, `src/config.ts`, Node runtime versions, tests, and `README.md` synchronized
 - **Agents** (`.agents/agents/`):
-  - `verifier` (`.agents/agents/verifier.md`) — Runs build/lint/test/pack verification and reports failures concisely
+  - `verifier` (`.agents/agents/verifier.md`) — Runs build/lint/test/hook-test/pack verification and reports failures concisely
   - `code-reviewer` (`.agents/agents/code-reviewer.md`) — Read-only code review for correctness, `dry_run` safety, secret hygiene, ESM/Node 24 compatibility, and semver impact
   - `doc-reviewer` (`.agents/agents/doc-reviewer.md`) — Read-only documentation review for code/spec sync, links, English consistency, and toolchain accuracy
   - `test-reviewer` (`.agents/agents/test-reviewer.md`) — Read-only test review for changed-logic coverage, domain edge cases, Jest ESM conventions, and determinism
   - `pr-reviewer` (`.agents/agents/pr-reviewer.md`) — Read-only pre-PR gatekeeper for branch/commit rules, `dist/` hygiene, English consistency, and `.github/bump.yml` label alignment
 - **Hooks** (`.agents/hooks.json`):
-  - Guardrails blocking direct commits/pushes to `master`, committing `dist/` or `eslint_report.json`, and creating PRs titled `update actions` or missing labels.
+  - Guardrails blocking `npm`/`npx`/`yarn`, direct commits/pushes to `master`, destructive force-pushes, committing `dist/` or `eslint_report.json`, and invalid `gh pr create` calls; asks before `--force-with-lease` or `gh pr merge`.
