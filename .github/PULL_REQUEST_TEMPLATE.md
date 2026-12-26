@@ -22,4 +22,5 @@ Select the label matching `.github/bump.yml` (attach the corresponding GitHub PR
 - [ ] `pnpm run build`
 - [ ] `pnpm run lint`
 - [ ] `pnpm run test`
+- [ ] Completed applicable reviews (`code-reviewer` / `doc-reviewer` / `test-reviewer`) with 0 blocking findings
 - [ ] Verified `dist/` is untouched (`CI-Master` builds and updates `dist/` automatically)

@@ -18,8 +18,9 @@ This repository uses itself (`MeilCli/bump-release-action`) with `.github/bump.y
    ```
    If on `master`, create a new branch first: `<type>/<short-kebab-description>` (e.g., `feature/add-foo`, `fix/parse-tag`, `change/update-harness`, `docs/clarify-config`).
 2. Run the `verify-changes` skill (`pnpm run check`, plus `pnpm run pack && git checkout -- dist/` if `src/` or dependencies changed).
-3. Verify `git status` shows no modifications in `dist/` and no leftover `eslint_report.json`.
-4. Confirm all modified files, comments, commit messages, and PR text are written in **English**.
+3. Run the `review-changes` skill to complete applicable code, documentation, and test code reviews with 0 `[BLOCKING]` findings, followed by the `pr-reviewer` gate.
+4. Verify `git status` shows no modifications in `dist/` and no leftover `eslint_report.json`.
+5. Confirm all modified files, comments, commit messages, and PR text are written in **English**.
 
 ## 2. Commit Message Convention
 
@@ -71,6 +72,7 @@ Every PR **must** have at least one release-category label from `.github/bump.ym
    ```bash
    gh pr create \
      --base master \
+     --head "$(git branch --show-current)" \
      --title "<Concise English PR title>" \
      --label "<Label>" \
      --body "$(cat <<'EOF'
@@ -84,6 +86,7 @@ Every PR **must** have at least one release-category label from `.github/bump.ym
    - [x] `pnpm run build`
    - [x] `pnpm run lint`
    - [x] `pnpm run test`
+   - [x] Completed applicable reviews (`code-reviewer` / `doc-reviewer` / `test-reviewer`) with 0 blocking findings
    - [x] Confirmed `dist/` is untouched
    EOF
    )"

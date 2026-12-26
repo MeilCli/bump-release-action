@@ -39,7 +39,7 @@ This repository implements `MeilCli/bump-release-action`, a TypeScript GitHub Ac
 - `src/config.ts` — Parses YAML configuration (`.github/bump.yml`) and defines defaults
 - `src/commit.ts` — Lists and parses git commits via `@actions/exec`
 - `src/pull_request.ts` — Fetches merged PRs and commit associations via Octokit
-- `src/calculate.ts` — Categorizes commits/PRs into release note sections according to `pull-request-commit` strategy (see `documents/commit-calculating-strategy.md`)
+- `src/calculate.ts` — Selects commits/PRs to include according to the `pull-request-commit` strategy (see `documents/commit-calculating-strategy.md`)
 - `src/version.ts` — Semver calculation (`major` / `minor` / `patch`) and tag cleaning
 - `src/file.ts` — Line-targeted version string replacement in configured files
 - `src/git.ts` — Branch checkout and git push operations for base/version branches
@@ -47,6 +47,15 @@ This repository implements `MeilCli/bump-release-action`, a TypeScript GitHub Ac
 - `__test__/*.test.ts` — Jest unit tests (ESM via `ts-jest`)
 - **ESM imports**: This package is `"type": "module"` with `"module": "nodenext"`. Relative imports in `src/*.ts` **must** use `.js` extensions (e.g., `import { getOption } from "./option.js";`).
 - **Formatting**: Follow `.prettierrc` and `eslint.config.mjs` (TypeScript: 4-space indent, 120 printWidth, semicolons, double quotes; YAML: 2-space indent, single quotes).
+
+## Standard Workflow
+
+Follow these agent steps in order for repository changes:
+
+1. **Branch & Implement**: Create a working branch from `master` and implement the change (in English).
+2. **Verify**: Run `.agents/skills/verify-changes/SKILL.md` (`pnpm run check`, plus `pnpm run pack && git checkout -- dist/` when `src/` or dependencies changed).
+3. **Review**: Run `.agents/skills/review-changes/SKILL.md` to invoke the applicable read-only specialist reviewers (`code-reviewer`, `doc-reviewer`, `test-reviewer`) in parallel, resolve all `[BLOCKING]` findings, and re-verify.
+4. **Create PR**: Run `.agents/skills/create-pull-request/SKILL.md` (with `pr-reviewer` gate) and attach the `.github/bump.yml` release label(s).
 
 ## Pull Requests & Release Labels
 
@@ -59,10 +68,14 @@ Use the following workspace skills and agent definitions under `.agents/`:
 
 - **Skills** (`.agents/skills/`):
   - `verify-changes` (`.agents/skills/verify-changes/SKILL.md`) — Standard build, lint, format, test, and `ncc` pack dry-check workflow
+  - `review-changes` (`.agents/skills/review-changes/SKILL.md`) — Diff-based routing and parallel execution of code, documentation, and test code reviews
   - `create-pull-request` (`.agents/skills/create-pull-request/SKILL.md`) — Branch, commit, `.github/bump.yml`-driven label selection, and `gh pr create` workflow
   - `update-action-spec` (`.agents/skills/update-action-spec/SKILL.md`) — Checklist for keeping `action.yml`, `src/option.ts`, `src/config.ts`, tests, and `README.md` synchronized
 - **Agents** (`.agents/agents/`):
   - `verifier` (`.agents/agents/verifier.md`) — Runs build/lint/test/pack verification and reports failures concisely
-  - `pr-reviewer` (`.agents/agents/pr-reviewer.md`) — Read-only pre-PR review for code rules, tests, `dist/` hygiene, English consistency, and `.github/bump.yml` label alignment
+  - `code-reviewer` (`.agents/agents/code-reviewer.md`) — Read-only code review for correctness, `dry_run` safety, secret hygiene, ESM/Node 24 compatibility, and semver impact
+  - `doc-reviewer` (`.agents/agents/doc-reviewer.md`) — Read-only documentation review for code/spec sync, links, English consistency, and toolchain accuracy
+  - `test-reviewer` (`.agents/agents/test-reviewer.md`) — Read-only test review for changed-logic coverage, domain edge cases, Jest ESM conventions, and determinism
+  - `pr-reviewer` (`.agents/agents/pr-reviewer.md`) — Read-only pre-PR gatekeeper for branch/commit rules, `dist/` hygiene, English consistency, and `.github/bump.yml` label alignment
 - **Hooks** (`.agents/hooks.json`):
   - Guardrails blocking direct commits/pushes to `master`, committing `dist/` or `eslint_report.json`, and creating PRs titled `update actions` or missing labels.
