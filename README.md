@@ -278,7 +278,7 @@ files:
   - default: `What's Changed`
 - `body-when-empty-changes`
   - body of release when empty changes
-  - default: `This release has not changes`
+  - default: `This release has no changes`
 - `initial-version`
   - resolved version if cannot get latest release
   - default: `1.0.0`

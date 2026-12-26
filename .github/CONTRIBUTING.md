@@ -14,8 +14,9 @@ If you found cleary issue solution, please create pull request. In creating pull
 1. Open forked repository by Visual Studio Code and install recommendation extensions
    - `dbaeumer.vscode-eslint` and `esbenp.prettier-vscode` should be installed, used by format codes
    - `bierner.markdown-preview-github-styles` is optional recommendation, used by preview markdown
+1. Install dependencies with `pnpm install` (requires Node 24 and `pnpm`)
 1. Writing codes
-1. Do debug build use `npm run build`
+1. Run verification with `pnpm run check` (runs `pnpm run build`, `pnpm run lint`, and `pnpm run test`)
 1. Commit and push
-   - Do not need to run `npm run pack`, because automated by CI
+   - Do not need to run `pnpm run pack` or commit `dist/`, because it is automated by CI
 1. Create Pull Request
