@@ -39564,14 +39564,13 @@ function calculateNextVersion(option, config, release, changes) {
                 }
                 if (config.bump.minor.labels.includes(label)) {
                     bump = "minor";
-                    break;
+                    continue;
                 }
                 if (bump == "minor") {
                     continue;
                 }
                 if (config.bump.patch.labels.includes(label)) {
                     bump = "patch";
-                    break;
                 }
             }
         }
@@ -44274,7 +44273,7 @@ function calculateDiff(text1, text2) {
     return result;
 }
 
-;// ./lib/main.js
+;// ./lib/runner.js
 
 
 
@@ -44332,5 +44331,8 @@ async function run() {
         }
     }
 }
+
+;// ./lib/main.js
+
 run();
 
