@@ -347,4 +347,82 @@ describe("calculateChanges", () => {
         );
         expect(summarize(fallbackRes)).toEqual([{ type: "pull_request", unixTime: 50, id: "missing-from-map" }]);
     });
+
+    test("combines nestedPullRequest with pullRequestCommit include/merge_only/branch_only and deduplicates shared children across parents", () => {
+        const epicMergeA = createCommit({ sha: "epic-a", unixTime: 80 });
+        const epicMergeB = createCommit({ sha: "epic-b", unixTime: 70 });
+        const childCommit = createCommit({ sha: "child-c", unixTime: 40 });
+        const sharedChild = createPullRequest({
+            number: 30,
+            mergeCommitSha: "child-squash",
+            mergedAtUnixTime: 45,
+            commits: [childCommit],
+        });
+        const epicA = createPullRequest({
+            number: 1,
+            mergeCommitSha: "epic-a",
+            commits: [childCommit],
+            childPullRequests: [sharedChild],
+        });
+        const epicB = createPullRequest({
+            number: 2,
+            mergeCommitSha: "epic-b",
+            commits: [childCommit],
+            childPullRequests: [sharedChild],
+        });
+
+        const includeRes = calculateChanges(
+            createConfig({
+                release: {
+                    pullRequestCommit: "include",
+                    nestedPullRequest: { mode: "replace", labels: [], branches: [], maxDepth: 1 },
+                },
+            }),
+            [
+                [epicMergeA, epicA],
+                [epicMergeB, epicB],
+                [childCommit, null],
+            ],
+        );
+        expect(summarize(includeRes)).toEqual([
+            { type: "pull_request", unixTime: 45, id: "child-squash" },
+            { type: "commit", unixTime: 80, id: "epic-a" },
+            { type: "commit", unixTime: 70, id: "epic-b" },
+            { type: "commit", unixTime: 40, id: "child-c" },
+        ]);
+
+        const mergeOnlyRes = calculateChanges(
+            createConfig({
+                release: {
+                    pullRequestCommit: "include_merge_commit_only",
+                    nestedPullRequest: { mode: "replace", labels: [], branches: [], maxDepth: 1 },
+                },
+            }),
+            [
+                [epicMergeA, epicA],
+                [childCommit, null],
+            ],
+        );
+        expect(summarize(mergeOnlyRes)).toEqual([
+            { type: "pull_request", unixTime: 45, id: "child-squash" },
+            { type: "commit", unixTime: 80, id: "epic-a" },
+        ]);
+
+        const branchOnlyRes = calculateChanges(
+            createConfig({
+                release: {
+                    pullRequestCommit: "include_branch_commit_only",
+                    nestedPullRequest: { mode: "replace", labels: [], branches: [], maxDepth: 1 },
+                },
+            }),
+            [
+                [epicMergeA, epicA],
+                [childCommit, null],
+            ],
+        );
+        expect(summarize(branchOnlyRes)).toEqual([
+            { type: "pull_request", unixTime: 45, id: "child-squash" },
+            { type: "commit", unixTime: 40, id: "child-c" },
+        ]);
+    });
 });

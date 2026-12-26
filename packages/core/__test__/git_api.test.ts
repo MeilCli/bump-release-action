@@ -54,12 +54,20 @@ describe("normalizeRepoFilePath", () => {
 
 describe("pushBaseBranchViaGitHubApi", () => {
     let tempDir: string;
+    let savedGraphqlUrl: string | undefined;
 
     beforeEach(() => {
         tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "bump-release-git-api-"));
+        savedGraphqlUrl = process.env.GITHUB_GRAPHQL_URL;
+        delete process.env.GITHUB_GRAPHQL_URL;
     });
 
     afterEach(() => {
+        if (savedGraphqlUrl === undefined) {
+            delete process.env.GITHUB_GRAPHQL_URL;
+        } else {
+            process.env.GITHUB_GRAPHQL_URL = savedGraphqlUrl;
+        }
         fs.rmSync(tempDir, { recursive: true, force: true });
     });
 
@@ -139,13 +147,13 @@ describe("pushBaseBranchViaGitHubApi", () => {
         );
     });
 
-    test("fetches expectedHeadOid via git.getRef when omitted and sends single-line headline without body", async () => {
+    test("fetches expectedHeadOid via git.getRef when omitted or empty and handles single-line, trailing-newline, and CRLF messages", async () => {
         const fileA = path.join(tempDir, "a.txt");
         fs.writeFileSync(fileA, "1.0.1\n", "utf8");
 
         const { client, getRefMock, requestMock } = createMockClient();
-        getRefMock.mockResolvedValueOnce({ status: 200, data: { object: { sha: "remote-head-oid" } } });
-        requestMock.mockResolvedValueOnce({
+        getRefMock.mockResolvedValue({ status: 200, data: { object: { sha: "remote-head-oid" } } });
+        requestMock.mockResolvedValue({
             status: 200,
             data: { data: { createCommitOnBranch: { commit: { oid: "new-oid" } } } },
         });
@@ -176,9 +184,60 @@ describe("pushBaseBranchViaGitHubApi", () => {
                 }),
             }),
         );
+
+        // Empty string expectedHeadOid also falls back to getRef, and trailing newline omits empty body.
+        const trailingNewlineConfig = createConfig({
+            branch: { bumpVersionCommitPostfix: "\n" },
+            files: [{ filePath: "a.txt", line: 1, start: undefined }],
+        });
+        await pushBaseBranchViaGitHubApi(
+            client,
+            createOption({ repository: "owner/repo" }),
+            trailingNewlineConfig,
+            "1.0.2",
+            "",
+            tempDir,
+        );
+        expect(getRefMock).toHaveBeenCalledTimes(2);
+        expect(requestMock).toHaveBeenLastCalledWith(
+            "POST https://api.github.com/graphql",
+            expect.objectContaining({
+                variables: expect.objectContaining({
+                    input: expect.objectContaining({
+                        expectedHeadOid: "remote-head-oid",
+                        message: { headline: "1.0.2" },
+                    }),
+                }),
+            }),
+        );
+
+        // CRLF splits headline cleanly without trailing \r.
+        const crlfConfig = createConfig({
+            branch: { bumpVersionCommitPostfix: "\r\nbody line" },
+            files: [{ filePath: "a.txt", line: 1, start: undefined }],
+        });
+        await pushBaseBranchViaGitHubApi(
+            client,
+            createOption({ repository: "owner/repo" }),
+            crlfConfig,
+            "1.0.3",
+            "explicit-oid",
+            tempDir,
+        );
+        expect(requestMock).toHaveBeenLastCalledWith(
+            "POST https://api.github.com/graphql",
+            expect.objectContaining({
+                variables: expect.objectContaining({
+                    input: expect.objectContaining({
+                        expectedHeadOid: "explicit-oid",
+                        message: { headline: "1.0.3", body: "body line" },
+                    }),
+                }),
+            }),
+        );
     });
 
-    test("throws when getRef fails, HTTP status >= 400, GraphQL returns errors, or commit oid is missing/empty", async () => {
+    test("throws when getRef fails, HTTP status >= 400, GraphQL returns single or multiple errors, or commit oid is missing/empty", async () => {
         const fileA = path.join(tempDir, "a.txt");
         fs.writeFileSync(fileA, "1.0.0\n", "utf8");
         const config = createConfig({ files: [{ filePath: fileA, line: 1, start: undefined }] });
@@ -199,11 +258,11 @@ describe("pushBaseBranchViaGitHubApi", () => {
         const c3 = createMockClient();
         c3.requestMock.mockResolvedValueOnce({
             status: 200,
-            data: { errors: [{ message: "Head oid mismatch" }] },
+            data: { errors: [{ message: "Head oid mismatch" }, { message: "Protected branch" }] },
         });
         await expect(
             pushBaseBranchViaGitHubApi(c3.client, option, config, "1.0.1", "head-sha", tempDir),
-        ).rejects.toThrow("Head oid mismatch");
+        ).rejects.toThrow("Head oid mismatch; Protected branch");
 
         const c4 = createMockClient();
         c4.requestMock.mockResolvedValueOnce({

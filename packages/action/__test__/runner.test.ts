@@ -89,21 +89,22 @@ describe("action runner", () => {
         expect(mockSetFailed).not.toHaveBeenCalled();
     });
 
-    test("catches Error instances and reports them via core.setFailed", async () => {
+    test("catches Error and non-Error thrown values (including synchronous getOption errors) and reports them via core.setFailed", async () => {
         mockExecuteRelease.mockRejectedValueOnce(new Error("cannot create release"));
-
         await run();
-
-        expect(mockSetFailed).toHaveBeenCalledWith("cannot create release");
+        expect(mockSetFailed).toHaveBeenLastCalledWith("cannot create release");
         expect(mockSetOutput).not.toHaveBeenCalled();
-    });
 
-    test("ignores non-Error thrown values without calling core.setFailed", async () => {
         mockExecuteRelease.mockRejectedValueOnce("string failure");
-
         await run();
+        expect(mockSetFailed).toHaveBeenLastCalledWith("string failure");
+        expect(mockSetOutput).not.toHaveBeenCalled();
 
-        expect(mockSetFailed).not.toHaveBeenCalled();
+        mockGetOption.mockImplementationOnce(() => {
+            throw new Error("missing config_path");
+        });
+        await run();
+        expect(mockSetFailed).toHaveBeenLastCalledWith("missing config_path");
         expect(mockSetOutput).not.toHaveBeenCalled();
     });
 });

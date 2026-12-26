@@ -81,7 +81,7 @@ export function replaceVersion(text: string, line: number, start: number | undef
 
         const searchStart = start ?? 0;
         const searchText = lines[i].slice(searchStart, lines[i].length);
-        const match = searchText.match(/\d+\.\d+\.\d+/);
+        const match = searchText.match(/\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?/);
         if (match == null) {
             throw new Error(`cannot find replace version, ${line}:${start ?? 0} \n${text}`);
         }

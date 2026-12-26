@@ -81,14 +81,29 @@ describe("listCommits", () => {
         ]);
     });
 
-    test("returns an empty array when git log produces no stdout even with a non-zero exit code", async () => {
+    test("falls back to origin/<branch> when local branch ref is missing and returns empty array if both fail", async () => {
         const mockInfo = jest.fn<(message: string) => void>();
         const logger: Logger = { info: mockInfo, warning: jest.fn(), error: jest.fn() };
-        mockExecGit.mockResolvedValueOnce({ exitCode: 128, stdout: "", stderr: "" });
+        mockExecGit
+            .mockResolvedValueOnce({ exitCode: 128, stdout: "", stderr: "unknown revision" })
+            .mockResolvedValueOnce({ exitCode: 0, stdout: "sha9 1700000010 feature: remote\n", stderr: "" });
 
-        const commits = await listCommits(createConfig(), logger);
+        const fromOrigin = await listCommits(createConfig({ branch: { baseBranch: "develop" } }), logger);
+        expect(mockExecGit).toHaveBeenNthCalledWith(1, ["--no-pager", "log", "develop", "--pretty=format:%H %at %s"], {
+            ignoreReturnCode: true,
+        });
+        expect(mockExecGit).toHaveBeenNthCalledWith(
+            2,
+            ["--no-pager", "log", "origin/develop", "--pretty=format:%H %at %s"],
+            { ignoreReturnCode: true },
+        );
+        expect(fromOrigin).toEqual([{ sha: "sha9", unixTime: 1700000010, message: "feature: remote" }]);
 
-        expect(commits).toEqual([]);
+        mockExecGit
+            .mockResolvedValueOnce({ exitCode: 128, stdout: "", stderr: "" })
+            .mockResolvedValueOnce({ exitCode: 128, stdout: "", stderr: "" });
+        const empty = await listCommits(createConfig(), logger);
+        expect(empty).toEqual([]);
         expect(mockInfo).toHaveBeenCalledWith("");
     });
 

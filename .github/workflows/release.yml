@@ -41,6 +41,7 @@ jobs:
       - run: pnpm install
       - run: pnpm run build
       - run: pnpm run pack
+      - run: git checkout -- dist/
       - run: pnpm run test
       - id: bump
         uses: MeilCli/bump-release-action@master

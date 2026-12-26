@@ -116,8 +116,8 @@ describe("git", () => {
                 ["config", "pull.ff", "only"],
                 ["checkout", "main"],
                 ["pull", "origin", "main"],
-                ["add", "package.json"],
-                ["add", "version.txt"],
+                ["add", "--", "package.json"],
+                ["add", "--", "version.txt"],
                 ["commit", "--no-edit", "-m", "v2.1.0-release"],
                 ["push", "https://x-access-token:dummy-token@git.example.com/owner/repo.git", "HEAD:main"],
             ]);

@@ -8,19 +8,35 @@ export interface Commit {
     message: string;
 }
 
+const FULL_SHA_PATTERN = /^[0-9a-f]{40}$/i;
+
 export async function listCommits(config: Config, logger: Logger = noopLogger, ref?: string): Promise<Commit[]> {
     const targetRef = ref ?? config.branch.baseBranch;
-    const result = await execGit(["--no-pager", "log", targetRef, "--pretty=format:%H %at %s"], {
+    let result = await execGit(["--no-pager", "log", targetRef, "--pretty=format:%H %at %s"], {
         ignoreReturnCode: true,
     });
+
+    if (
+        result.exitCode !== 0 &&
+        result.stdout.trim().length === 0 &&
+        targetRef !== "HEAD" &&
+        !FULL_SHA_PATTERN.test(targetRef) &&
+        !targetRef.startsWith("origin/") &&
+        !targetRef.startsWith("refs/")
+    ) {
+        const remoteResult = await execGit(["--no-pager", "log", `origin/${targetRef}`, "--pretty=format:%H %at %s"], {
+            ignoreReturnCode: true,
+        });
+        if (remoteResult.exitCode === 0) {
+            result = remoteResult;
+        }
+    }
 
     // write line break
     logger.info("");
 
     return parseCommits(result.stdout);
 }
-
-const FULL_SHA_PATTERN = /^[0-9a-f]{40}$/i;
 
 export async function listMergeCommitBranchCommits(mergeCommitSha: string): Promise<Commit[] | null> {
     if (!FULL_SHA_PATTERN.test(mergeCommitSha)) {

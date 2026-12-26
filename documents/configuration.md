@@ -184,7 +184,7 @@ An ordered array of release note category rules. Each item in `categories` maps 
 
 ## `bump`
 
-Defines how the action determines whether to perform a `major`, `minor`, or `patch` bump when the `bump` workflow input is not explicitly provided.
+Defines how the action determines whether to perform a `major`, `minor`, or `patch` bump when neither an explicit `version` (`--release-version`) nor a manual `bump` (`--bump`) override is provided.
 
 | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -196,7 +196,7 @@ Defines how the action determines whether to perform a `major`, `minor`, or `pat
 | `patch.labels` | `string[]` | `[]` | Exact PR label names that trigger a `patch` bump. |
 | `patch.commits` | `string[]` | `[]` | Commit subject prefixes (`startsWith`) that trigger a `patch` bump. |
 
-Priority is strictly **`major` > `minor` > `patch` > `bump.default`**, and a valid `bump` action input (`major`, `minor`, or `patch`) overrides the automatic result. See [Versioning & File Updates](./versioning-and-files.md) for the full decision flow.
+Priority is strictly **`version` / `--release-version` > `bump` / `--bump` > `major` > `minor` > `patch` > `bump.default`**. See [Versioning & File Updates](./versioning-and-files.md) for the full decision flow.
 
 ---
 

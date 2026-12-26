@@ -246,12 +246,13 @@ export async function createRelease(
     changes: Changes[],
     logger: Logger = noopLogger,
     targetCommitish?: string,
+    tagNameOverride?: string,
 ): Promise<string> {
     const owner = option.repository.split("/")[0];
     const repository = option.repository.split("/")[1];
     const title = `${config.release.titlePrefix ?? ""}${nextVersion}${config.release.titlePostfix ?? ""}`;
     const body = createReleaseBody(option, config, changes);
-    const tag = `${config.release.tagPrefix ?? ""}${nextVersion}${config.release.tagPostfix ?? ""}`;
+    const tag = tagNameOverride ?? `${config.release.tagPrefix ?? ""}${nextVersion}${config.release.tagPostfix ?? ""}`;
     if (option.dryRun) {
         logger.info("");
         logger.info("--- Dry Run Create Release ---");
@@ -431,10 +432,10 @@ function aggregateReleaseNotes(
 
         if (config.release.sortBy == "commit_at") {
             if (config.release.sortDirection == "descending") {
-                notes.sort((a, b) => (a[1] < b[1] ? 1 : -1));
+                notes.sort((a, b) => b[1] - a[1]);
             }
             if (config.release.sortDirection == "ascending") {
-                notes.sort((a, b) => (a[1] < b[1] ? -1 : 1));
+                notes.sort((a, b) => a[1] - b[1]);
             }
         }
         if (config.release.sortBy == "note") {

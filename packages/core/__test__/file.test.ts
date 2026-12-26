@@ -80,6 +80,15 @@ describe("replaceVersion", () => {
         expect(() => replaceVersion("1.10.0", 1, 1, "2.0.0")).toThrow("cannot find replace version");
     });
 
+    test("replaces full prerelease version strings cleanly when promoting to stable or higher version", () => {
+        expect(replaceVersion('  "version": "2.0.0-beta.1",', 1, undefined, "2.0.0")).toBe('  "version": "2.0.0",');
+        expect(replaceVersion('  "version": "2.0.0-beta.1",', 1, undefined, "2.0.1")).toBe('  "version": "2.0.1",');
+        expect(replaceVersion('  "version": "2.0.0-beta.1",', 1, undefined, "2.0.0-beta.2")).toBe(
+            '  "version": "2.0.0-beta.2",',
+        );
+        expect(replaceVersion('  "version": "2.0.0",', 1, undefined, "2.0.0-beta.1")).toBe('  "version": "2.0.0",');
+    });
+
     test.each([0, 4])("throws when line %i is out of range", (line) => {
         expect(() => replaceVersion(multilineLf, line, undefined, "2.0.0")).toThrow("did not replaced version");
     });
