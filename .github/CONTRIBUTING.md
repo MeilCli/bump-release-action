@@ -1,22 +1,34 @@
 # Contributing
-Thanks for thinking of contributing this repository.
 
-## How Can I Contribute?
-### Reporting Issue
-If you want report issue, you do not have to think deeply. Let's report according to the prepared Issue Template.
+Thank you for considering contributing to `MeilCli/bump-release-action`!
 
-### Pull Request
-If you found cleary issue solution, please create pull request. In creating pull request, you should use prepared develop environment.
+## How You Can Contribute
 
-1. Download [Visual Studio Code](https://code.visualstudio.com/)
-1. Fork this repository and clone forked repository to your PC
-1. Checkout new branch from master
-1. Open forked repository by Visual Studio Code and install recommendation extensions
-   - `dbaeumer.vscode-eslint` and `esbenp.prettier-vscode` should be installed, used by format codes
-   - `bierner.markdown-preview-github-styles` is optional recommendation, used by preview markdown
-1. Install dependencies with `pnpm install` (requires Node 24 and `pnpm`)
-1. Writing codes
-1. Run verification with `pnpm run check` (runs `pnpm run build`, `pnpm run lint`, and `pnpm run test`)
-1. Commit and push
-   - Do not need to run `pnpm run pack` or commit `dist/`, because it is automated by CI
-1. Create Pull Request
+### Reporting Issues
+
+If you encounter a bug or have a feature request or question, please open an issue using one of the prepared templates in [`.github/ISSUE_TEMPLATE`](./ISSUE_TEMPLATE).
+
+### Submitting Pull Requests
+
+Pull requests for bug fixes, enhancements, and documentation improvements are welcome.
+
+1. Fork this repository and clone your fork locally.
+2. Create a working branch from `master` (never commit directly to `master`).
+3. Ensure **Node 24** and **`pnpm`** are installed (this repository uses `pnpm` exclusively—do not use `npm` or `yarn`).
+4. *(Optional)* Open the repository in [Visual Studio Code](https://code.visualstudio.com/) and install the recommended extensions:
+   - `dbaeumer.vscode-eslint` and `esbenp.prettier-vscode` for linting and formatting
+   - `bierner.markdown-preview-github-styles` for previewing Markdown files
+5. Install dependencies:
+   ```bash
+   pnpm install
+   ```
+6. Make your changes in English (code, comments, documentation, commit messages, and PR descriptions).
+7. Run the full verification suite:
+   ```bash
+   pnpm run check
+   ```
+   This runs `pnpm run build`, `pnpm run lint`, `pnpm run test`, and `pnpm run test:hooks`.
+8. Commit and push your branch:
+   - Do **not** commit generated build artifacts (`dist/`, `lib/`, `eslint_report.json`). `CI-Master` runs `pnpm run pack` and automatically updates `dist/index.js` after merge.
+   - Follow the commit prefixes defined in [`.github/bump.yml`](./bump.yml) (`breaking: `, `feature: `, `change: `, `fix: `, `document: `, `dependency: `).
+9. Open a pull request against `master` following [`.github/PULL_REQUEST_TEMPLATE.md`](./PULL_REQUEST_TEMPLATE.md), and never use `update actions` as the PR title (reserved for the automated `CI-Master` PR).
