@@ -12,6 +12,9 @@ const FULL_SHA_PATTERN = /^[0-9a-f]{40}$/i;
 
 export async function listCommits(config: Config, logger: Logger = noopLogger, ref?: string): Promise<Commit[]> {
     const targetRef = ref ?? config.branch.baseBranch;
+    if (targetRef.length === 0 || targetRef.startsWith("-")) {
+        throw new Error(`invalid git ref: ${targetRef}`);
+    }
     let result = await execGit(["--no-pager", "log", targetRef, "--pretty=format:%H %at %s"], {
         ignoreReturnCode: true,
     });

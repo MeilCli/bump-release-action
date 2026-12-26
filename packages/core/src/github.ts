@@ -2,14 +2,20 @@ import { Octokit } from "@octokit/rest";
 
 export type GitHubClient = Octokit;
 
+function normalizeHost(baseURL: string): string {
+    const withoutScheme = baseURL.trim().replace(/^https?:\/\//i, "");
+    let end = withoutScheme.length;
+    while (end > 0 && withoutScheme.charCodeAt(end - 1) === 47) {
+        end--;
+    }
+    return withoutScheme.slice(0, end);
+}
+
 export function resolveGitHubApiUrl(baseURL?: string): string {
     if (baseURL == undefined || baseURL.trim().length === 0) {
         return process.env.GITHUB_API_URL || "https://api.github.com";
     }
-    const normalized = baseURL
-        .trim()
-        .replace(/^https?:\/\//i, "")
-        .replace(/\/+$/, "");
+    const normalized = normalizeHost(baseURL);
     if (normalized.length === 0 || normalized.toLowerCase() === "github.com") {
         return process.env.GITHUB_API_URL || "https://api.github.com";
     }
@@ -23,10 +29,7 @@ export function resolveGitHubGraphqlUrl(baseURL?: string): string {
     if (baseURL == undefined || baseURL.trim().length === 0) {
         return process.env.GITHUB_GRAPHQL_URL || "https://api.github.com/graphql";
     }
-    const normalized = baseURL
-        .trim()
-        .replace(/^https?:\/\//i, "")
-        .replace(/\/+$/, "");
+    const normalized = normalizeHost(baseURL);
     if (normalized.length === 0 || normalized.toLowerCase() === "github.com") {
         return process.env.GITHUB_GRAPHQL_URL || "https://api.github.com/graphql";
     }

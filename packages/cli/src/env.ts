@@ -1,4 +1,4 @@
-import { execGit } from "@meilcli/bump-release-core";
+import { getGitConfigUserValue, getGitRemoteOriginUrl } from "@meilcli/bump-release-core";
 
 export const DEFAULT_COMMIT_USER = "github-action";
 export const DEFAULT_COMMIT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com";
@@ -10,14 +10,27 @@ export interface ResolvedRepository {
     baseURL: string;
 }
 
+function stripLeadingSlashes(value: string): string {
+    let start = 0;
+    while (start < value.length && value.charCodeAt(start) === 47) {
+        start++;
+    }
+    return value.slice(start);
+}
+
+function stripTrailingSlashes(value: string): string {
+    let end = value.length;
+    while (end > 0 && value.charCodeAt(end - 1) === 47) {
+        end--;
+    }
+    return value.slice(0, end);
+}
+
 export function normalizeBaseUrl(rawBaseUrl: string | undefined): string | null {
     if (rawBaseUrl == undefined) {
         return null;
     }
-    const normalized = rawBaseUrl
-        .trim()
-        .replace(/^https?:\/\//i, "")
-        .replace(/\/+$/, "");
+    const normalized = stripTrailingSlashes(rawBaseUrl.trim().replace(/^https?:\/\//i, ""));
     return normalized.length > 0 ? normalized : null;
 }
 
@@ -42,11 +55,9 @@ export function parseGitRemoteRepository(remoteUrl: string): ResolvedRepository 
         if (!ALLOWED_REMOTE_PROTOCOLS.has(parsed.protocol) || parsed.hostname.length === 0) {
             return null;
         }
-        const pathParts = parsed.pathname
-            .replace(/^\/+/, "")
-            .replace(/\/+$/, "")
-            .replace(/\.git$/, "")
-            .split("/");
+        const cleanedPath = stripTrailingSlashes(stripLeadingSlashes(parsed.pathname));
+        const withoutGitSuffix = cleanedPath.endsWith(".git") ? cleanedPath.slice(0, -4) : cleanedPath;
+        const pathParts = withoutGitSuffix.split("/");
         if (pathParts.length === 2 && pathParts[0].length > 0 && pathParts[1].length > 0) {
             return {
                 baseURL: parsed.hostname,
@@ -69,9 +80,9 @@ export async function resolveRepository(
     let detectedFromGit: ResolvedRepository | null = null;
 
     if (candidateRepo.length === 0) {
-        const remoteResult = await execGit(["remote", "get-url", "origin"], { ignoreReturnCode: true });
-        if (remoteResult.exitCode === 0) {
-            detectedFromGit = parseGitRemoteRepository(remoteResult.stdout);
+        const remoteUrl = await getGitRemoteOriginUrl();
+        if (remoteUrl != null) {
+            detectedFromGit = parseGitRemoteRepository(remoteUrl);
         }
     }
 
@@ -105,16 +116,10 @@ export async function resolveGitUser(
     let commitEmail = explicitEmail?.trim() || "";
 
     if (commitUser.length === 0) {
-        const res = await execGit(["config", "--get", "user.name"], { ignoreReturnCode: true });
-        if (res.exitCode === 0) {
-            commitUser = res.stdout.trim();
-        }
+        commitUser = (await getGitConfigUserValue("user.name")) ?? "";
     }
     if (commitEmail.length === 0) {
-        const res = await execGit(["config", "--get", "user.email"], { ignoreReturnCode: true });
-        if (res.exitCode === 0) {
-            commitEmail = res.stdout.trim();
-        }
+        commitEmail = (await getGitConfigUserValue("user.email")) ?? "";
     }
 
     return {

@@ -29,9 +29,11 @@ function createMockClient() {
 }
 
 describe("normalizeRepoFilePath", () => {
-    test("canonicalizes relative paths, repeated ./, //, backslashes, and absolute paths inside baseDir", () => {
+    test("canonicalizes relative paths, repeated ./, //, trailing slashes, backslashes, and absolute paths inside baseDir", () => {
         expect(normalizeRepoFilePath("./package.json", "/repo")).toBe("package.json");
         expect(normalizeRepoFilePath("././a/./b//version.txt", "/repo")).toBe("a/b/version.txt");
+        expect(normalizeRepoFilePath("sub/dir/", "/repo")).toBe("sub/dir");
+        expect(normalizeRepoFilePath("sub/dir///", "/repo")).toBe("sub/dir");
         expect(normalizeRepoFilePath("packages\\core\\package.json", "/repo")).toBe("packages/core/package.json");
         expect(normalizeRepoFilePath("/repo/src/version.txt", "/repo")).toBe("src/version.txt");
     });

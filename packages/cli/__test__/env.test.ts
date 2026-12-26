@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
-import type { ExecGitOptions, ExecGitResult } from "@meilcli/bump-release-core";
 
-const mockExecGit = jest.fn<(args: string[], options?: ExecGitOptions) => Promise<ExecGitResult>>();
+const mockGetGitRemoteOriginUrl = jest.fn<() => Promise<string | null>>();
+const mockGetGitConfigUserValue = jest.fn<(key: "user.name" | "user.email") => Promise<string | null>>();
 
 jest.unstable_mockModule("@meilcli/bump-release-core", () => ({
-    execGit: mockExecGit,
+    getGitRemoteOriginUrl: mockGetGitRemoteOriginUrl,
+    getGitConfigUserValue: mockGetGitConfigUserValue,
 }));
 
 const {
@@ -33,7 +34,11 @@ describe("parseGitRemoteRepository", () => {
     test.each([
         ["https://github.com/MeilCli/bump-release-action.git", "MeilCli/bump-release-action", "github.com"],
         ["https://github.com/MeilCli/bump-release-action", "MeilCli/bump-release-action", "github.com"],
+        ["https://github.com/MeilCli/bump-release-action/", "MeilCli/bump-release-action", "github.com"],
+        ["https://github.com/MeilCli/bump-release-action.git///", "MeilCli/bump-release-action", "github.com"],
         ["https://x-access-token:secret@github.com/MeilCli/demo.git", "MeilCli/demo", "github.com"],
+        ["http://git.example.com/org/repo.git", "org/repo", "git.example.com"],
+        ["git://git.example.com/org/repo.git", "org/repo", "git.example.com"],
         ["git@github.com:MeilCli/bump-release-action.git", "MeilCli/bump-release-action", "github.com"],
         ["git@github.com:MeilCli/bump-release-action/", "MeilCli/bump-release-action", "github.com"],
         ["git@git.example.com:org/repo", "org/repo", "git.example.com"],
@@ -45,10 +50,11 @@ describe("parseGitRemoteRepository", () => {
         });
     });
 
-    test("returns null for empty, local file://, multi-segment, or invalid remote URLs", () => {
+    test("returns null for empty, local file://, multi-segment, .git-only, or invalid remote URLs", () => {
         expect(parseGitRemoteRepository("")).toBeNull();
         expect(parseGitRemoteRepository("not-a-url")).toBeNull();
         expect(parseGitRemoteRepository("https://github.com/only-owner")).toBeNull();
+        expect(parseGitRemoteRepository("https://github.com/owner/.git")).toBeNull();
         expect(parseGitRemoteRepository("https://github.com/org/repo/extra")).toBeNull();
         expect(parseGitRemoteRepository("file:///tmp/repo")).toBeNull();
     });
@@ -56,17 +62,21 @@ describe("parseGitRemoteRepository", () => {
 
 describe("resolveRepository", () => {
     beforeEach(() => {
-        mockExecGit.mockReset();
+        mockGetGitRemoteOriginUrl.mockReset();
     });
 
-    test("prefers explicit repo and normalized baseURL without calling git", async () => {
+    test("prefers explicit repo and normalized baseURL (or defaults to github.com) without calling git", async () => {
         const result = await resolveRepository("owner/repo", "https://git.example.com/", {
             GITHUB_REPOSITORY: "env/repo",
             GITHUB_SERVER_URL: "https://ignored.example.com",
         });
 
         expect(result).toEqual({ repository: "owner/repo", baseURL: "git.example.com" });
-        expect(mockExecGit).not.toHaveBeenCalled();
+        await expect(resolveRepository("owner/repo", undefined, {})).resolves.toEqual({
+            repository: "owner/repo",
+            baseURL: "github.com",
+        });
+        expect(mockGetGitRemoteOriginUrl).not.toHaveBeenCalled();
     });
 
     test("falls back to GITHUB_REPOSITORY and GITHUB_SERVER_URL when explicit flags are omitted or empty", async () => {
@@ -76,34 +86,26 @@ describe("resolveRepository", () => {
         });
 
         expect(result).toEqual({ repository: "env/repo", baseURL: "ghe.example.com" });
-        expect(mockExecGit).not.toHaveBeenCalled();
+        expect(mockGetGitRemoteOriginUrl).not.toHaveBeenCalled();
     });
 
     test("falls back to git origin remote URL and allows explicitBaseUrl override", async () => {
-        mockExecGit.mockResolvedValueOnce({
-            exitCode: 0,
-            stdout: "git@git.example.com:org/app.git\n",
-            stderr: "",
-        });
+        mockGetGitRemoteOriginUrl.mockResolvedValueOnce("git@git.example.com:org/app.git");
 
         const detected = await resolveRepository(undefined, undefined, {});
         expect(detected).toEqual({ repository: "org/app", baseURL: "git.example.com" });
-        expect(mockExecGit).toHaveBeenCalledWith(["remote", "get-url", "origin"], { ignoreReturnCode: true });
+        expect(mockGetGitRemoteOriginUrl).toHaveBeenCalledTimes(1);
 
-        mockExecGit.mockResolvedValueOnce({
-            exitCode: 0,
-            stdout: "git@git.example.com:org/app.git\n",
-            stderr: "",
-        });
+        mockGetGitRemoteOriginUrl.mockResolvedValueOnce("git@git.example.com:org/app.git");
         const overridden = await resolveRepository(undefined, "https://override.example.com/", {});
         expect(overridden).toEqual({ repository: "org/app", baseURL: "override.example.com" });
     });
 
     test("throws when repository cannot be resolved, remote URL is unparseable, or format is invalid", async () => {
-        mockExecGit.mockResolvedValueOnce({ exitCode: 1, stdout: "", stderr: "no origin" });
+        mockGetGitRemoteOriginUrl.mockResolvedValueOnce(null);
         await expect(resolveRepository(undefined, undefined, {})).rejects.toThrow(/Could not resolve repository/);
 
-        mockExecGit.mockResolvedValueOnce({ exitCode: 0, stdout: "file:///tmp/local-repo\n", stderr: "" });
+        mockGetGitRemoteOriginUrl.mockResolvedValueOnce("file:///tmp/local-repo");
         await expect(resolveRepository(undefined, undefined, {})).rejects.toThrow(/Could not resolve repository/);
 
         await expect(resolveRepository("invalid-repo", undefined, {})).rejects.toThrow(/Could not resolve repository/);
@@ -125,45 +127,43 @@ describe("resolveGitHubToken", () => {
 
 describe("resolveGitUser", () => {
     beforeEach(() => {
-        mockExecGit.mockReset();
+        mockGetGitConfigUserValue.mockReset();
     });
 
     test("prefers explicit user/email without invoking git", async () => {
         const result = await resolveGitUser("alice", "alice@example.com");
 
         expect(result).toEqual({ commitUser: "alice", commitEmail: "alice@example.com" });
-        expect(mockExecGit).not.toHaveBeenCalled();
+        expect(mockGetGitConfigUserValue).not.toHaveBeenCalled();
     });
 
-    test("reads only missing git config fields and passes exact git config arguments", async () => {
-        mockExecGit.mockResolvedValueOnce({ exitCode: 0, stdout: "alice@example.com\n", stderr: "" });
+    test("reads only missing git config fields and passes exact git config keys", async () => {
+        mockGetGitConfigUserValue.mockResolvedValueOnce("alice@example.com");
         expect(await resolveGitUser("Alice", undefined)).toEqual({
             commitUser: "Alice",
             commitEmail: "alice@example.com",
         });
-        expect(mockExecGit).toHaveBeenCalledTimes(1);
-        expect(mockExecGit).toHaveBeenCalledWith(["config", "--get", "user.email"], { ignoreReturnCode: true });
+        expect(mockGetGitConfigUserValue).toHaveBeenCalledTimes(1);
+        expect(mockGetGitConfigUserValue).toHaveBeenCalledWith("user.email");
 
-        mockExecGit.mockReset();
-        mockExecGit.mockResolvedValueOnce({ exitCode: 0, stdout: "Bob\n", stderr: "" });
+        mockGetGitConfigUserValue.mockReset();
+        mockGetGitConfigUserValue.mockResolvedValueOnce("Bob");
         expect(await resolveGitUser(undefined, "bob@example.com")).toEqual({
             commitUser: "Bob",
             commitEmail: "bob@example.com",
         });
-        expect(mockExecGit).toHaveBeenCalledTimes(1);
-        expect(mockExecGit).toHaveBeenCalledWith(["config", "--get", "user.name"], { ignoreReturnCode: true });
+        expect(mockGetGitConfigUserValue).toHaveBeenCalledTimes(1);
+        expect(mockGetGitConfigUserValue).toHaveBeenCalledWith("user.name");
     });
 
     test("falls back to defaults when git config user.name/user.email are unset", async () => {
-        mockExecGit
-            .mockResolvedValueOnce({ exitCode: 1, stdout: "", stderr: "" })
-            .mockResolvedValueOnce({ exitCode: 1, stdout: "", stderr: "" });
+        mockGetGitConfigUserValue.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
 
         expect(await resolveGitUser(undefined, undefined)).toEqual({
             commitUser: DEFAULT_COMMIT_USER,
             commitEmail: DEFAULT_COMMIT_EMAIL,
         });
-        expect(mockExecGit).toHaveBeenNthCalledWith(1, ["config", "--get", "user.name"], { ignoreReturnCode: true });
-        expect(mockExecGit).toHaveBeenNthCalledWith(2, ["config", "--get", "user.email"], { ignoreReturnCode: true });
+        expect(mockGetGitConfigUserValue).toHaveBeenNthCalledWith(1, "user.name");
+        expect(mockGetGitConfigUserValue).toHaveBeenNthCalledWith(2, "user.email");
     });
 });
