@@ -1,12 +1,6 @@
-import { Changes } from "../../src/calculate.js";
-import { Commit } from "../../src/commit.js";
+import type { Changes } from "../../src/calculate.js";
+import type { Commit } from "../../src/commit.js";
 import {
-    Config,
-    ConfigBranch,
-    ConfigBumpVersion,
-    ConfigCategory,
-    ConfigFile,
-    ConfigRelease,
     defaultBaseBranch,
     defaultBodyTitle,
     defaultBodyWhenEmptyChanges,
@@ -18,10 +12,18 @@ import {
     defaultSortBy,
     defaultSortDirection,
 } from "../../src/config.js";
-import { Option } from "../../src/option.js";
-import { PullRequest } from "../../src/pull_request.js";
-import { Release } from "../../src/release.js";
-import { Version } from "../../src/version.js";
+import type {
+    Config,
+    ConfigBranch,
+    ConfigBumpVersion,
+    ConfigCategory,
+    ConfigFile,
+    ConfigRelease,
+} from "../../src/config.js";
+import type { Option } from "../../src/option.js";
+import type { PullRequest } from "../../src/pull_request.js";
+import type { Release } from "../../src/release.js";
+import type { Version } from "../../src/version.js";
 
 export interface ConfigOverrides {
     release?: Partial<ConfigRelease>;

@@ -35,6 +35,7 @@ const mockCreateRelease =
             changes: Changes[],
             logger?: Logger,
             targetCommitish?: string,
+            tagNameOverride?: string,
         ) => Promise<string>
     >();
 const mockUpdateRelease =
@@ -59,6 +60,7 @@ const mockListPullRequests =
             config: Config,
             commits: Commit[],
             sinceUnixTime?: number,
+            untilUnixTime?: number,
         ) => Promise<[Commit, PullRequest | null][]>
     >();
 const mockCalculateChanges = jest.fn<(config: Config, pairs: [Commit, PullRequest | null][]) => Changes[]>();
@@ -179,6 +181,12 @@ function makeConfig(baseBranch = "master", commitStrategy: "git" | "github-api" 
             sortDirection: "descending",
             commitNoteReplacers: [],
             pullRequestCommit: "exclude",
+            nestedPullRequest: {
+                mode: "exclude",
+                labels: [],
+                branches: [],
+                maxDepth: 1,
+            },
         },
         branch: {
             baseBranch,
@@ -700,10 +708,14 @@ describe("executeRelease", () => {
             0,
             false,
         );
-        expect(mockListPullRequests).toHaveBeenCalledWith(fakeClient, expect.anything(), config, [
-            commitTarget,
-            commitFeat,
-        ]);
+        expect(mockListPullRequests).toHaveBeenCalledWith(
+            fakeClient,
+            expect.anything(),
+            config,
+            [commitTarget, commitFeat],
+            undefined,
+            commitTarget.unixTime,
+        );
         expect(mockUpdateRelease).toHaveBeenCalledWith(
             fakeClient,
             expect.anything(),
@@ -738,10 +750,14 @@ describe("executeRelease", () => {
         mockGetPreviousRelease.mockResolvedValueOnce(null);
         const initialRes = await executeRelease(makeOption({ releaseMode: "update", targetTag: "v1.0.0" }), { logger });
         expect(mockListCommits).toHaveBeenLastCalledWith(config, logger, "sha-release");
-        expect(mockListPullRequests).toHaveBeenLastCalledWith(fakeClient, expect.anything(), config, [
-            commitRelease,
-            commitOld,
-        ]);
+        expect(mockListPullRequests).toHaveBeenLastCalledWith(
+            fakeClient,
+            expect.anything(),
+            config,
+            [commitRelease, commitOld],
+            undefined,
+            commitRelease.unixTime,
+        );
         expect(initialRes.currentVersion).toBe("1.0.0");
         expect(initialRes.nextVersion).toBe("1.0.0");
 
@@ -790,19 +806,20 @@ describe("executeRelease", () => {
         expect(skipped.release).toBe("");
     });
 
-    test("handles targetTag for draft release, missing upsert/update, and missing commit history errors", async () => {
+    test("handles targetTag for draft release, missing upsert/update, custom tag preservation, and missing commit history errors", async () => {
         const config = makeConfig("master");
         mockGetConfigFromFile.mockReturnValue(config);
 
         const draftTarget: ExistingRelease = {
             id: 11,
-            tagName: "v1.2.0",
+            tagName: "release-1.2.0",
             commitSha: "",
             draft: true,
             prerelease: false,
         };
         mockGetReleaseByTag.mockResolvedValueOnce(draftTarget);
-        await executeRelease(makeOption({ releaseMode: "update", targetTag: "v1.2.0", skipBranchCheck: true }), {
+        mockCleanTagName.mockReturnValueOnce("1.2.0");
+        await executeRelease(makeOption({ releaseMode: "update", targetTag: "release-1.2.0", skipBranchCheck: true }), {
             logger,
         });
         expect(mockListCommits).toHaveBeenLastCalledWith(config, logger, "HEAD");
@@ -816,9 +833,27 @@ describe("executeRelease", () => {
             sampleChanges,
             logger,
             commitNew.sha,
-            undefined,
+            "release-1.2.0",
         );
 
+        // Draft targetTag with skipBranchCheck: false uses baseBranch for commit listing and updateCommitish.
+        mockGetReleaseByTag.mockResolvedValueOnce(draftTarget);
+        mockCleanTagName.mockReturnValueOnce("1.2.0");
+        await executeRelease(makeOption({ releaseMode: "update", targetTag: "release-1.2.0" }), { logger });
+        expect(mockListCommits).toHaveBeenLastCalledWith(config, logger);
+        expect(mockUpdateRelease).toHaveBeenLastCalledWith(
+            fakeClient,
+            expect.anything(),
+            config,
+            draftTarget,
+            "1.2.0",
+            sampleChanges,
+            logger,
+            "master",
+            "release-1.2.0",
+        );
+
+        // Upsert missing targetTag with explicit version uses config tag format, without version preserves custom targetTag.
         mockGetReleaseByTag.mockResolvedValueOnce(null);
         await executeRelease(makeOption({ releaseMode: "upsert", targetTag: "v2.0.0", version: "2.0.1" }), { logger });
         expect(mockCreateRelease).toHaveBeenLastCalledWith(
@@ -828,6 +863,22 @@ describe("executeRelease", () => {
             "2.0.1",
             sampleChanges,
             logger,
+        );
+
+        mockGetReleaseByTag.mockResolvedValueOnce(null);
+        mockCleanTagName.mockReturnValueOnce("2.0.0");
+        await executeRelease(makeOption({ releaseMode: "upsert", targetTag: "custom-2.0.0", skipBranchCheck: true }), {
+            logger,
+        });
+        expect(mockCreateRelease).toHaveBeenLastCalledWith(
+            fakeClient,
+            expect.anything(),
+            config,
+            "2.0.0",
+            sampleChanges,
+            logger,
+            commitNew.sha,
+            "custom-2.0.0",
         );
 
         mockGetReleaseByTag.mockResolvedValueOnce(null);
@@ -857,9 +908,183 @@ describe("executeRelease", () => {
         await expect(
             executeRelease(makeOption({ releaseMode: "update", targetTag: "v0.9.0" }), { logger }),
         ).rejects.toThrow("commit(not-in-history) for tag(v0.9.0) was not found in git history");
+
+        mockGetReleaseByTag.mockResolvedValueOnce({
+            id: 15,
+            tagName: "v0.8.0",
+            commitSha: "mismatch-sha",
+            draft: false,
+            prerelease: false,
+        });
+        mockListCommits.mockResolvedValueOnce([commitNew]);
+        await expect(
+            executeRelease(makeOption({ releaseMode: "update", targetTag: "v0.8.0" }), { logger }),
+        ).rejects.toThrow("commit(mismatch-sha) for tag(v0.8.0) was not found in git history");
     });
 
-    test("enforces and propagates runtime option.baseBranch override in executeRelease", async () => {
+    test("delegates idempotent published upsert/update re-runs to targetTag regeneration without wiping release notes or mutating git/files", async () => {
+        const commitTarget: Commit = { sha: "sha-v123", unixTime: 300, message: "v1.2.3" };
+        const commitFeat: Commit = { sha: "sha-feat", unixTime: 250, message: "feature: add api" };
+        const commitPrev: Commit = { sha: "sha-v122", unixTime: 100, message: "v1.2.2" };
+        const config = makeConfig("master");
+        config.release.tagPrefix = "v";
+        mockGetConfigFromFile.mockReturnValue(config);
+
+        const publishedLatest: ExistingRelease = {
+            id: 99,
+            tagName: "v1.2.3",
+            commitSha: "sha-v123",
+            draft: false,
+            prerelease: false,
+        };
+        mockListCommits
+            .mockResolvedValueOnce([commitTarget, commitFeat, commitPrev])
+            .mockResolvedValueOnce([commitTarget, commitFeat, commitPrev]);
+        mockGetLatestRelease.mockResolvedValueOnce({ tagName: "v1.2.3", commitSha: "sha-v123" });
+        mockCalculateNextVersion.mockReturnValueOnce("1.2.3");
+        mockGetReleaseByTag.mockResolvedValueOnce(publishedLatest);
+        mockGetPreviousRelease.mockResolvedValueOnce({ tagName: "v1.2.2", commitSha: "sha-v122" });
+        mockCalculateCurrentVersion.mockReturnValueOnce("1.2.3").mockReturnValueOnce("1.2.2");
+
+        const result = await executeRelease(makeOption({ releaseMode: "upsert", version: "1.2.3" }), { logger });
+
+        expect(mockReplaceVersions).not.toHaveBeenCalled();
+        expect(mockPushBaseBranch).not.toHaveBeenCalled();
+        expect(mockPushVersionBranch).not.toHaveBeenCalled();
+        // Should NOT invoke getReleaseByTag a second time thanks to prefetchedRelease reuse.
+        expect(mockGetReleaseByTag).toHaveBeenCalledTimes(1);
+        expect(mockGetPreviousRelease).toHaveBeenCalledWith(
+            fakeClient,
+            expect.anything(),
+            "v1.2.3",
+            [commitTarget, commitFeat, commitPrev],
+            0,
+            false,
+        );
+        expect(mockListPullRequests).toHaveBeenLastCalledWith(
+            fakeClient,
+            expect.anything(),
+            config,
+            [commitTarget, commitFeat],
+            undefined,
+            commitTarget.unixTime,
+        );
+        expect(mockUpdateRelease).toHaveBeenCalledWith(
+            fakeClient,
+            expect.anything(),
+            config,
+            publishedLatest,
+            "1.2.3",
+            sampleChanges,
+            logger,
+            undefined,
+            undefined,
+        );
+        expect(result).toEqual({
+            currentVersion: "1.2.2",
+            nextVersion: "1.2.3",
+            release: '{"id":2}',
+        });
+    });
+
+    test("forwards sinceUnixTime and untilUnixTime in executeTargetTagRelease when nestedPullRequest is enabled", async () => {
+        const commitTarget: Commit = { sha: "sha-target", unixTime: 300, message: "v2.0.0" };
+        const commitFeat: Commit = { sha: "sha-feat", unixTime: 200, message: "merge epic" };
+        const commitPrev: Commit = { sha: "sha-prev", unixTime: 100, message: "v1.0.0" };
+        const config = makeConfig("master");
+        config.release.nestedPullRequest = { mode: "replace", labels: [], branches: ["epic/*"], maxDepth: 2 };
+        mockGetConfigFromFile.mockReturnValue(config);
+
+        // Published targetTag forwards previousRelease commit unixTime as sinceUnixTime and target unixTime as untilUnixTime.
+        mockGetReleaseByTag.mockResolvedValueOnce({
+            id: 70,
+            tagName: "v2.0.0",
+            commitSha: "sha-target",
+            draft: false,
+            prerelease: false,
+        });
+        mockListCommits.mockResolvedValueOnce([commitTarget, commitFeat, commitPrev]);
+        mockGetPreviousRelease.mockResolvedValueOnce({ tagName: "v1.0.0", commitSha: "sha-prev" });
+        await executeRelease(makeOption({ releaseMode: "update", targetTag: "v2.0.0" }), { logger });
+        expect(mockListPullRequests).toHaveBeenLastCalledWith(
+            fakeClient,
+            expect.anything(),
+            config,
+            [commitTarget, commitFeat],
+            commitPrev.unixTime,
+            commitTarget.unixTime,
+        );
+
+        // Draft/upsert targetTag forwards latestRelease commit unixTime as sinceUnixTime without untilUnixTime.
+        mockGetReleaseByTag.mockResolvedValueOnce({
+            id: 71,
+            tagName: "v2.1.0",
+            commitSha: "",
+            draft: true,
+            prerelease: false,
+        });
+        mockListCommits.mockResolvedValueOnce([commitNew, commitRelease, commitOld]);
+        await executeRelease(makeOption({ releaseMode: "upsert", targetTag: "v2.1.0" }), { logger });
+        expect(mockListPullRequests).toHaveBeenLastCalledWith(
+            fakeClient,
+            expect.anything(),
+            config,
+            [commitNew],
+            commitRelease.unixTime,
+        );
+    });
+
+    test("forwards verifiedBaseSha (github-api) and headCommitSha (skipBranchCheck) when updating a draft release", async () => {
+        const draftRelease: ExistingRelease = {
+            id: 60,
+            tagName: "v1.1.0",
+            commitSha: "",
+            draft: true,
+            prerelease: false,
+        };
+        const apiConfig = makeConfig("master", "github-api");
+        mockGetConfigFromFile.mockReturnValueOnce(apiConfig);
+        mockGetLatestDraftRelease.mockResolvedValueOnce(draftRelease);
+
+        await executeRelease(makeOption({ releaseMode: "upsert", draft: true }), { logger });
+        expect(mockUpdateRelease).toHaveBeenLastCalledWith(
+            fakeClient,
+            expect.anything(),
+            apiConfig,
+            draftRelease,
+            "1.1.0",
+            sampleChanges,
+            logger,
+            "verified-sha",
+        );
+
+        // skipBranchCheck + draft update passes headCommitSha.
+        const gitConfig = makeConfig("master", "git");
+        mockGetConfigFromFile.mockReturnValueOnce(gitConfig);
+        mockGetLatestDraftRelease.mockResolvedValueOnce(draftRelease);
+        await executeRelease(
+            makeOption({
+                releaseMode: "upsert",
+                draft: true,
+                skipBranchCheck: true,
+                skipFileUpdate: true,
+                skipGitPush: true,
+            }),
+            { logger },
+        );
+        expect(mockUpdateRelease).toHaveBeenLastCalledWith(
+            fakeClient,
+            expect.anything(),
+            gitConfig,
+            draftRelease,
+            "1.1.0",
+            sampleChanges,
+            logger,
+            commitNew.sha,
+        );
+    });
+
+    test("enforces and propagates runtime option.baseBranch override and rejects invalid config.branch.baseBranch", async () => {
         mockEchoCurrentBranch.mockResolvedValueOnce("master");
         await expect(executeRelease(makeOption({ baseBranch: "epic/v2", dryRun: true }), { logger })).rejects.toThrow(
             "current branch(master) is not base branch(epic/v2)",
@@ -876,6 +1101,9 @@ describe("executeRelease", () => {
             logger,
         );
         expect(result.nextVersion).toBe("1.1.0");
+
+        mockGetConfigFromFile.mockReturnValueOnce(makeConfig("--bad-branch"));
+        await expect(executeRelease(makeOption(), { logger })).rejects.toThrow("invalid baseBranch: --bad-branch");
     });
 });
 

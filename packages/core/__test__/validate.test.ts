@@ -48,15 +48,26 @@ describe("validateConfigAndFiles", () => {
         expect(formatValidationResult(result)).toEqual([
             `Validation passed for ${configFile} (2 file target(s) checked).`,
         ]);
+
+        // Also validates SemVer prerelease versions cleanly
+        const preFile = path.join(tempDir, "pre.json");
+        fs.writeFileSync(preFile, '{\n  "version": "2.0.0-beta.1"\n}\n', "utf8");
+        const preConfig = path.join(tempDir, "pre.yml");
+        fs.writeFileSync(preConfig, `files:\n  - file-path: '${preFile}'\n    line: 2\n`, "utf8");
+        expect(validateConfigAndFiles(preConfig, { expectedVersion: "2.0.0-beta.1" }).valid).toBe(true);
+        expect(validateConfigAndFiles(preConfig, { expectedVersion: "2.0.0" })).toMatchObject({
+            valid: false,
+            issues: [expect.objectContaining({ kind: "version_mismatch", foundVersion: "2.0.0-beta.1" })],
+        });
     });
 
-    test("passes for empty config, null YAML, or config without files entries", () => {
+    test("passes for empty config, null YAML, or valid config without files entries", () => {
         const emptyConfig = path.join(tempDir, "empty.yml");
         const nullConfig = path.join(tempDir, "null.yml");
-        const commentOnlyConfig = path.join(tempDir, "comment.yml");
+        const noFilesConfig = path.join(tempDir, "no-files.yml");
         fs.writeFileSync(emptyConfig, "", "utf8");
         fs.writeFileSync(nullConfig, "null\n", "utf8");
-        fs.writeFileSync(commentOnlyConfig, "# only comments\n", "utf8");
+        fs.writeFileSync(noFilesConfig, "release:\n  tag-prefix: 'v'\n", "utf8");
 
         expect(validateConfigAndFiles(emptyConfig)).toEqual({
             valid: true,
@@ -65,13 +76,22 @@ describe("validateConfigAndFiles", () => {
             issues: [],
         });
         expect(validateConfigAndFiles(nullConfig).valid).toBe(true);
+        expect(validateConfigAndFiles(noFilesConfig)).toEqual({
+            valid: true,
+            configPath: noFilesConfig,
+            checkedFiles: 0,
+            issues: [],
+        });
+    });
+
+    test("reports config_error when config file is missing, unreadable, comment-only, invalid YAML, non-mapping root, non-array files, or malformed config sections", () => {
+        const commentOnlyConfig = path.join(tempDir, "comment.yml");
+        fs.writeFileSync(commentOnlyConfig, "# only comments\n", "utf8");
         expect(validateConfigAndFiles(commentOnlyConfig)).toMatchObject({
             valid: false,
             issues: [expect.objectContaining({ kind: "config_error" })],
         });
-    });
 
-    test("reports config_error when config file is missing, unreadable, invalid YAML, non-mapping root, non-array files, or malformed config sections", () => {
         const missing = validateConfigAndFiles(path.join(tempDir, "missing.yml"));
         expect(missing.valid).toBe(false);
         expect(missing.issues[0].kind).toBe("config_error");

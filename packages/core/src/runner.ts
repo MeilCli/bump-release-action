@@ -95,15 +95,17 @@ function isInvalidBranchName(branch: string): boolean {
 function resolveRuntimeConfig(option: Option): Config {
     const config = getConfigFromFile(option.configPath);
     const overrideBaseBranch = option.baseBranch?.trim();
-    if (overrideBaseBranch != null && overrideBaseBranch.length > 0) {
-        if (isInvalidBranchName(overrideBaseBranch)) {
-            throw new Error(`invalid baseBranch: ${overrideBaseBranch}`);
-        }
+    const resolvedBaseBranch =
+        overrideBaseBranch != null && overrideBaseBranch.length > 0 ? overrideBaseBranch : config.branch.baseBranch;
+    if (isInvalidBranchName(resolvedBaseBranch)) {
+        throw new Error(`invalid baseBranch: ${resolvedBaseBranch}`);
+    }
+    if (resolvedBaseBranch !== config.branch.baseBranch) {
         return {
             ...config,
             branch: {
                 ...config.branch,
-                baseBranch: overrideBaseBranch,
+                baseBranch: resolvedBaseBranch,
             },
         };
     }
@@ -173,13 +175,8 @@ export async function executeRelease(option: Option, deps: RunDependencies = {})
         }
     }
 
-    const { currentVersion, nextVersion, changes, headCommitSha } = await calculateVersionSummaryWithContext(
-        option,
-        config,
-        client,
-        logger,
-        commitRef,
-    );
+    const { currentVersion, nextVersion, latestRelease, changes, headCommitSha } =
+        await calculateVersionSummaryWithContext(option, config, client, logger, commitRef);
 
     const nextTag = `${config.release.tagPrefix ?? ""}${nextVersion}${config.release.tagPostfix ?? ""}`;
     let existingRelease: ExistingRelease | null = null;
@@ -190,6 +187,23 @@ export async function executeRelease(option: Option, deps: RunDependencies = {})
         }
         if (releaseMode === "update" && existingRelease == null) {
             throw new Error(`no existing release found to update (checked draft releases and tag ${nextTag})`);
+        }
+        // Avoid overwriting an already-published latest release with empty commits on idempotent re-runs.
+        if (
+            existingRelease != null &&
+            !existingRelease.draft &&
+            latestRelease != null &&
+            existingRelease.commitSha === latestRelease.commitSha
+        ) {
+            return executeTargetTagRelease(
+                option,
+                config,
+                client,
+                logger,
+                releaseMode,
+                existingRelease.tagName,
+                existingRelease,
+            );
         }
     }
 
@@ -249,8 +263,10 @@ async function executeTargetTagRelease(
     logger: Logger,
     releaseMode: ReleaseMode,
     targetTag: string,
+    prefetchedRelease?: ExistingRelease | null,
 ): Promise<RunResult> {
-    const existingRelease = await getReleaseByTag(client, option, targetTag);
+    const existingRelease =
+        prefetchedRelease !== undefined ? prefetchedRelease : await getReleaseByTag(client, option, targetTag);
     if (releaseMode === "update" && existingRelease == null) {
         throw new Error(`release not found for tag: ${targetTag}`);
     }
@@ -264,8 +280,9 @@ async function executeTargetTagRelease(
     let scopedCommits: Commit[];
     let currentVersion = resolvedVersion;
     let sinceUnixTime: number | undefined;
+    const isPublishedTarget = existingRelease != null && !existingRelease.draft;
 
-    if (existingRelease != null && !existingRelease.draft) {
+    if (isPublishedTarget) {
         if (existingRelease.commitSha.length === 0) {
             throw new Error(`cannot resolve commit sha for published release tag: ${targetTag}`);
         }
@@ -314,10 +331,14 @@ async function executeTargetTagRelease(
     }
 
     const useNestedSince = (config.release.nestedPullRequest?.mode ?? "exclude") !== "exclude";
+    const effectiveSinceUnixTime = useNestedSince ? sinceUnixTime : undefined;
+    const untilUnixTime = isPublishedTarget ? scopedCommits[0]?.unixTime : undefined;
     const commitAndPullRequests =
-        useNestedSince && sinceUnixTime !== undefined
-            ? await listPullRequests(client, option, config, scopedCommits, sinceUnixTime)
-            : await listPullRequests(client, option, config, scopedCommits);
+        untilUnixTime !== undefined
+            ? await listPullRequests(client, option, config, scopedCommits, effectiveSinceUnixTime, untilUnixTime)
+            : effectiveSinceUnixTime !== undefined
+              ? await listPullRequests(client, option, config, scopedCommits, effectiveSinceUnixTime)
+              : await listPullRequests(client, option, config, scopedCommits);
     const changes = calculateChanges(config, commitAndPullRequests);
 
     let releaseJson = "";
@@ -328,8 +349,7 @@ async function executeTargetTagRelease(
                     ? allCommits[0]?.sha
                     : config.branch.baseBranch
                 : undefined;
-            const preservedTagName =
-                !existingRelease.draft && !hasExplicitVersion ? existingRelease.tagName : undefined;
+            const preservedTagName = !hasExplicitVersion ? existingRelease.tagName : undefined;
             releaseJson = await updateRelease(
                 client,
                 option,
@@ -343,10 +363,20 @@ async function executeTargetTagRelease(
             );
         } else {
             const createCommitish = option.skipBranchCheck ? allCommits[0]?.sha : undefined;
+            const customTagName = !hasExplicitVersion ? targetTag : undefined;
             releaseJson =
-                createCommitish === undefined
+                createCommitish === undefined && customTagName === undefined
                     ? await createRelease(client, option, config, resolvedVersion, changes, logger)
-                    : await createRelease(client, option, config, resolvedVersion, changes, logger, createCommitish);
+                    : await createRelease(
+                          client,
+                          option,
+                          config,
+                          resolvedVersion,
+                          changes,
+                          logger,
+                          createCommitish,
+                          customTagName,
+                      );
         }
     }
 

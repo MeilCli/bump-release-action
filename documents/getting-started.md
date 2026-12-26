@@ -14,12 +14,12 @@ This guide walks you through setting up `MeilCli/bump-release-action` in your re
 
 On every run, `bump-release-action` performs the following steps:
 
-1. **Verifies the checked-out branch** matches `branch.base-branch` (default: `master`) and reads git commit history since the latest GitHub Release.
-2. **Collects merged pull requests and commits** according to `release.pull-request-commit` (default: `exclude`).
-3. **Calculates the next Semantic Version** from matched PR labels, commit prefixes, or the manual `bump` input override.
-4. **Updates versioned files** (optional) and pushes the version-bump commit to `branch.base-branch` if `files` is configured and changes are needed.
-5. **Synchronizes version branches** (optional) such as `v1` (major, enabled by default) and `v1.2` (minor, opt-in).
-6. **Publishes a GitHub Release** with categorized release notes and sets the `current_version`, `next_version`, and `release` outputs.
+1. **Verifies the checked-out branch** matches `branch.base-branch` (or runtime `base_branch` override) and reads git commit history since the latest GitHub Release (or `target_tag`).
+2. **Collects merged pull requests and commits** according to `release.pull-request-commit` (default: `exclude`) and optional `release.nested-pull-request` expansion.
+3. **Calculates the next Semantic Version** from explicit `version` or `bump` overrides, matched PR labels, commit prefixes, or `bump.default`.
+4. **Updates versioned files** (optional) and pushes the version-bump commit to `branch.base-branch` via local `git` or `commit-strategy: 'github-api'` (Verified commit).
+5. **Synchronizes version branches** (optional) such as `v1` (major, enabled by default) and `v1.2` (minor, opt-in) via `git` or `github-api`.
+6. **Publishes or updates a GitHub Release** (`create`, `update`, or `upsert`, including `target_tag` regeneration) with categorized release notes and sets the `current_version`, `next_version`, and `release` outputs.
 
 ## Prerequisites
 
@@ -178,6 +178,7 @@ Once the first release exists, subsequent runs detect its tag via the GitHub Rel
 
 ## Next Steps
 
+- [CLI Guide](./cli.md) — Running `@meilcli/bump-release` directly in local terminals or custom CI pipelines
 - [Configuration Reference](./configuration.md) — Every YAML option, type, and default in `.github/bump.yml`
 - [Commit Calculating Strategy](./commit-calculating-strategy.md) — How merged PR commits are included or excluded
 - [Versioning & File Updates](./versioning-and-files.md) — SemVer priority rules, tag parsing, and automated file version updates

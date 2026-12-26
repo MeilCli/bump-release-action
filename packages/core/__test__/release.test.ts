@@ -529,6 +529,29 @@ describe("createRelease", () => {
             }),
         );
     });
+
+    test("honors explicit tagNameOverride when provided", async () => {
+        const { client, createReleaseMock } = createMockClient();
+        createReleaseMock.mockResolvedValueOnce({ status: 201, data: { id: 99, tag_name: "custom-2.0.0" } });
+
+        await createRelease(
+            client,
+            createOption({ repository: "owner/repo", dryRun: false }),
+            createConfig({ release: { tagPrefix: "v", bodyWhenEmptyChanges: "Empty" } }),
+            "2.0.0",
+            [],
+            undefined,
+            "head-sha",
+            "custom-2.0.0",
+        );
+
+        expect(createReleaseMock).toHaveBeenCalledWith(
+            expect.objectContaining({
+                tag_name: "custom-2.0.0",
+                target_commitish: "head-sha",
+            }),
+        );
+    });
 });
 
 describe("getLatestDraftRelease", () => {
@@ -682,16 +705,53 @@ describe("getPreviousRelease", () => {
         ).toEqual({ tagName: "v2.0.0-rc.1", commitSha: "sha-rc" });
     });
 
-    test("returns null when no earlier published release exists in git log", async () => {
-        const { client, listReleasesMock, getRefMock } = createMockClient();
-        const commits = [{ sha: "sha-target", unixTime: 100, message: "v1.0.0" }];
+    test("returns null when no earlier published release exists in git log, ignores releases at <= targetIndex, and handles getTag failure/hop-limit", async () => {
+        const { client, listReleasesMock, getRefMock, getTagMock } = createMockClient();
+        const commits = [
+            { sha: "sha-newer", unixTime: 300, message: "v2.0.0" },
+            { sha: "sha-target", unixTime: 200, message: "v1.1.0" },
+            { sha: "sha-prev", unixTime: 100, message: "v1.0.0" },
+        ];
         listReleasesMock.mockResolvedValueOnce({
             status: 200,
             data: [{ id: 1, tag_name: "v1.0.0", draft: false, prerelease: false }],
         });
 
-        expect(await getPreviousRelease(client, createOption(), "v1.0.0", commits, 0)).toBeNull();
+        expect(await getPreviousRelease(client, createOption(), "v1.0.0", [commits[2]], 0)).toBeNull();
         expect(getRefMock).not.toHaveBeenCalled();
+
+        // With targetIndex = 1 (sha-target), v2.0.0 (idx 0 <= 1) is ignored; v1.0.0 (idx 2 > 1) matches.
+        listReleasesMock.mockResolvedValueOnce({
+            status: 200,
+            data: [
+                { id: 3, tag_name: "v2.0.0", draft: false, prerelease: false },
+                { id: 2, tag_name: "v1.1.0", draft: false, prerelease: false },
+                { id: 1, tag_name: "v1.0.0", draft: false, prerelease: false },
+            ],
+        });
+        getRefMock
+            .mockResolvedValueOnce({ status: 200, data: { object: { sha: "sha-newer", type: "commit" } } })
+            .mockResolvedValueOnce({ status: 200, data: { object: { sha: "sha-prev", type: "commit" } } });
+        expect(await getPreviousRelease(client, createOption(), "v1.1.0", commits, 1)).toEqual({
+            tagName: "v1.0.0",
+            commitSha: "sha-prev",
+        });
+
+        // Tag object failing getTag (>= 400) or exceeding 5-hop tag chain returns null safely.
+        listReleasesMock.mockResolvedValueOnce({
+            status: 200,
+            data: [
+                { id: 10, tag_name: "v1.0.1", draft: false, prerelease: false },
+                { id: 9, tag_name: "v1.0.0", draft: false, prerelease: false },
+            ],
+        });
+        getRefMock
+            .mockResolvedValueOnce({ status: 200, data: { object: { sha: "tag-bad", type: "tag" } } })
+            .mockResolvedValueOnce({ status: 200, data: { object: { sha: "tag-loop", type: "tag" } } });
+        getTagMock
+            .mockResolvedValueOnce({ status: 500, data: {} })
+            .mockResolvedValue({ status: 200, data: { object: { sha: "tag-loop", type: "tag" } } });
+        expect(await getPreviousRelease(client, createOption(), "v1.1.0", commits, 0)).toBeNull();
     });
 });
 

@@ -46,6 +46,7 @@ describe("cleanTagName", () => {
     test.each([
         ["standard v-prefixed semver", undefined, undefined, "v2.1.0", "2.1.0"],
         ["plain semver", undefined, undefined, "2.1.0", "2.1.0"],
+        ["prerelease semver without matching postfix", "v", undefined, "v2.1.0-rc.1", "2.1.0-rc.1"],
         ["major.minor shorthand", undefined, undefined, "v2.1", "2.1.0"],
         ["major-only shorthand", undefined, undefined, "v2", "2.0.0"],
         ["configured tag prefix", "release-", undefined, "release-2.1.0", "2.1.0"],

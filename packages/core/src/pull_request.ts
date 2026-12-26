@@ -128,6 +128,7 @@ export async function listPullRequests(
     config: Config,
     commits: Commit[],
     sinceUnixTime?: number,
+    untilUnixTime?: number,
 ): Promise<[Commit, PullRequest | null][]> {
     const owner = option.repository.split("/")[0];
     const repository = option.repository.split("/")[1];
@@ -247,6 +248,7 @@ export async function listPullRequests(
         return null;
     };
 
+    const untilMs = untilUnixTime !== undefined ? untilUnixTime * 1000 : undefined;
     const map = new Map<string, ResolvedPullRequest>();
     for (let i = 1; i < 100; i++) {
         const { rawCount, items } = await fetchRawMergedPage(config.branch.baseBranch, i);
@@ -254,7 +256,11 @@ export async function listPullRequests(
         for (const item of items) {
             const foundCommit = find(commits, item.merge_commit_sha);
             if (foundCommit == null) {
-                unmatched += 1;
+                const mergedAtMs = Date.parse(item.merged_at);
+                const isNewerThanTarget = untilMs !== undefined && !Number.isNaN(mergedAtMs) && mergedAtMs > untilMs;
+                if (!isNewerThanTarget) {
+                    unmatched += 1;
+                }
                 continue;
             }
             map.set(foundCommit.sha, await resolvePullRequestItem(item, false));

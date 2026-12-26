@@ -227,7 +227,7 @@ export function validateConfigAndFiles(configPath: string, options: ValidateOpti
         const targetLine = lines[entry.line - 1];
         const searchStart = entry.start ?? 0;
         const searchText = targetLine.slice(searchStart);
-        const match = searchText.match(/\d+\.\d+\.\d+/);
+        const match = searchText.match(/\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?/);
 
         if (match == null) {
             issues.push({

@@ -320,5 +320,6 @@ This project is licensed under the [MIT License](./LICENSE.txt).
 ### Built With
 
 - [actions/toolkit](https://github.com/actions/toolkit) — [MIT License](https://github.com/actions/toolkit/blob/master/LICENSE.md)
+- [octokit/rest.js](https://github.com/octokit/rest.js) — [MIT License](https://github.com/octokit/rest.js/blob/main/LICENSE)
 - [nodeca/js-yaml](https://github.com/nodeca/js-yaml) — [MIT License](https://github.com/nodeca/js-yaml/blob/master/LICENSE)
 - [npm/node-semver](https://github.com/npm/node-semver) — [ISC License](https://github.com/npm/node-semver/blob/master/LICENSE)

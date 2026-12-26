@@ -39,7 +39,7 @@ export async function pushBaseBranch(option: Option, config: Config, version: st
     await execGit(["pull", "origin", config.branch.baseBranch]);
 
     for (const file of config.files) {
-        await execGit(["add", file.filePath]);
+        await execGit(["add", "--", file.filePath]);
     }
     const messagePrefix = `${config.branch.bumpVersionCommitPrefix ?? ""}`;
     const messagePostfix = `${config.branch.bumpVersionCommitPostfix ?? ""}`;
