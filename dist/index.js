@@ -44273,7 +44273,7 @@ function calculateDiff(text1, text2) {
     return result;
 }
 
-;// ./lib/main.js
+;// ./lib/runner.js
 
 
 
@@ -44331,5 +44331,8 @@ async function run() {
         }
     }
 }
+
+;// ./lib/main.js
+
 run();
 
