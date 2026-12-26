@@ -35,13 +35,36 @@ inputs:
   base_url:
     description: 'Hostname where the repository is hosted (for example, github.com)'
     default: 'github.com'
+  validate_only:
+    description: 'If true, only validates config_path and configured files version targets without git or GitHub API calls'
+  expected_version:
+    description: 'Optional semantic version asserted against all configured files entries when validate_only is true'
+  skip_branch_check:
+    description: 'If true (requires dry_run: true or skipping git mutations), skips the branch.base-branch guard and reads commit history from HEAD'
+  version:
+    description: 'Explicit semantic version to release (skips automatic bump calculation; useful with external versioning tools)'
+  skip_file_update:
+    description: 'If true, skips updating configured files and committing version bumps to base-branch'
+  skip_git_push:
+    description: 'If true, skips committing/pushing base-branch updates and creating/merging/pushing version branches'
+  skip_version_branch:
+    description: 'If true, skips creating or updating major/minor version branches'
+  skip_release:
+    description: 'If true, skips creating or updating the GitHub Release'
+  release_mode:
+    description: 'Release publishing mode: create (default), update (update existing draft or target_tag), or upsert (update if found, else create)'
+    default: 'create'
+  target_tag:
+    description: 'Specific existing release tag to update or regenerate release notes for (requires release_mode update or upsert)'
+  base_branch:
+    description: 'Override branch.base-branch from bump.yml at runtime (useful for dry-run or pre-release on epic branches)'
 outputs:
   current_version:
     description: 'Resolved current Semantic Version before bumping'
   next_version:
     description: 'Calculated next Semantic Version for the release'
   release:
-    description: 'JSON response returned by the GitHub createRelease API (empty string on dry_run)'
+    description: 'JSON response returned by the GitHub createRelease/updateRelease API (empty string on dry_run, validate_only, or skip_release)'
 runs:
   using: 'node24'
   main: 'dist/index.js'

@@ -29,6 +29,6 @@ Pull requests for bug fixes, enhancements, and documentation improvements are we
    ```
    This runs `pnpm run build`, `pnpm run lint`, `pnpm run test`, and `pnpm run test:hooks`.
 8. Commit and push your branch:
-   - Do **not** commit generated build artifacts (`dist/`, `lib/`, `eslint_report.json`). `CI-Master` runs `pnpm run pack` and automatically updates `dist/index.js` after merge.
+   - Do **not** commit generated build artifacts (`dist/`, `packages/*/dist/`, `packages/*/lib/`, `lib/`, `eslint_report.json`). `CI-Master` runs `pnpm run pack` and automatically updates `dist/index.js` after merge.
    - Follow the commit prefixes defined in [`.github/bump.yml`](./bump.yml) (`breaking: `, `feature: `, `change: `, `fix: `, `document: `, `dependency: `).
 9. Open a pull request against `master` following [`.github/PULL_REQUEST_TEMPLATE.md`](./PULL_REQUEST_TEMPLATE.md), and never use `update actions` as the PR title (reserved for the automated `CI-Master` PR).

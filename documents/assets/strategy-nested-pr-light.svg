@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 356" width="860" height="356" role="img" aria-labelledby="title desc">
+  <title id="title">Nested pull request expansion strategy (release.nested-pull-request)</title>
+  <desc id="desc">Diagram showing child PR #41 and PR #42 merged into epic/auth and then merged into base-branch via PR #50, comparing exclude, replace, and include modes.</desc>
+
+  <rect x="1" y="1" width="858" height="354" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2"/>
+
+  <!-- Header -->
+  <text x="24" y="29" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="700" fill="#1f2328">release.nested-pull-request (Epic / Integration Branches)</text>
+  <text x="24" y="48" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#59636e">Expand integration PRs into their merged child PRs for SemVer calculation and release notes.</text>
+
+  <!-- Branch Labels -->
+  <g>
+    <rect x="24" y="104" width="96" height="24" rx="12" fill="#eaeef2" stroke="#d0d7de" stroke-width="1"/>
+    <text x="72" y="119.85" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#1f2328">base-branch</text>
+  </g>
+  <g>
+    <rect x="24" y="174" width="96" height="24" rx="12" fill="#fbefff" stroke="#8250df" stroke-width="1"/>
+    <text x="72" y="189.85" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#6639ba">epic/auth</text>
+  </g>
+
+  <!-- Git Lines -->
+  <line x1="130" y1="116" x2="826" y2="116" stroke="#8c959f" stroke-width="2.5"/>
+  <!-- Fork from c1 (x=185) to epic/auth, then merge into M (x=690) -->
+  <path d="M 185 116 C 225 116, 225 186, 265 186 L 605 186 C 645 186, 645 116, 690 116" fill="none" stroke="#8250df" stroke-width="2.2"/>
+
+  <!-- Direct Commit c1 -->
+  <g>
+    <text x="185" y="88" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#59636e">direct commit</text>
+    <circle cx="185" cy="116" r="18" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
+    <text x="185" y="120.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#116329">c1</text>
+  </g>
+
+  <!-- Child PR #41 on epic/auth -->
+  <g>
+    <rect x="274" y="132" width="132" height="26" rx="7" fill="#ddf4ff" stroke="#0969da" stroke-width="1.3"/>
+    <text x="340" y="149" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0550ae">PR #41 (Feature)</text>
+    <line x1="340" y1="158" x2="340" y2="169" stroke="#0969da" stroke-width="1.4" stroke-dasharray="3 2"/>
+    <circle cx="340" cy="186" r="16" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+    <text x="340" y="190" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#0550ae">#41</text>
+  </g>
+
+  <!-- Child PR #42 on epic/auth -->
+  <g>
+    <rect x="466" y="132" width="108" height="26" rx="7" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.3"/>
+    <text x="520" y="149" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#116329">PR #42 (Bug)</text>
+    <line x1="520" y1="158" x2="520" y2="169" stroke="#1a7f37" stroke-width="1.4" stroke-dasharray="3 2"/>
+    <circle cx="520" cy="186" r="16" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
+    <text x="520" y="190" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#116329">#42</text>
+  </g>
+
+  <!-- Parent Epic PR #50 above merge commit M -->
+  <g>
+    <rect x="620" y="60" width="140" height="28" rx="8" fill="#fbefff" stroke="#8250df" stroke-width="1.5"/>
+    <text x="690" y="78" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6639ba">PR #50 (Epic)</text>
+    <line x1="690" y1="88" x2="690" y2="98" stroke="#8250df" stroke-width="1.5" stroke-dasharray="3 2"/>
+    <circle cx="690" cy="116" r="18" fill="#fbefff" stroke="#8250df" stroke-width="2"/>
+    <text x="690" y="120.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#6639ba">M</text>
+    <text x="690" y="150" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#59636e">epic merge</text>
+  </g>
+
+  <!-- Divider -->
+  <line x1="24" y1="216" x2="836" y2="216" stroke="#d0d7de" stroke-width="1"/>
+
+  <!-- Mode Comparison Cards -->
+  <!-- Card 1: exclude -->
+  <g>
+    <rect x="24" y="230" width="262" height="108" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <rect x="38" y="242" width="192" height="22" rx="11" fill="#eaeef2" stroke="#d0d7de" stroke-width="1"/>
+    <text x="134" y="256.8" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#1f2328">mode: 'exclude' (default)</text>
+    <text x="38" y="284" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#1f2328">Result: PR #50, c1</text>
+    <text x="38" y="303" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#59636e">Ignores child PRs on epic/auth</text>
+    <text x="38" y="321" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#59636e">Emits only direct base-branch PRs</text>
+  </g>
+
+  <!-- Card 2: replace -->
+  <g>
+    <rect x="299" y="230" width="262" height="108" rx="10" fill="#ffffff" stroke="#0969da" stroke-width="1.5"/>
+    <rect x="313" y="242" width="128" height="22" rx="11" fill="#ddf4ff" stroke="#0969da" stroke-width="1"/>
+    <text x="377" y="256.8" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#0550ae">mode: 'replace'</text>
+    <text x="313" y="284" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#0550ae">Result: PR #41, PR #42, c1</text>
+    <text x="313" y="303" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#59636e">Replaces PR #50 with child PRs</text>
+    <text x="313" y="321" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#59636e">Keeps PR #50 if 0 children found</text>
+  </g>
+
+  <!-- Card 3: include -->
+  <g>
+    <rect x="574" y="230" width="262" height="108" rx="10" fill="#ffffff" stroke="#8250df" stroke-width="1.3"/>
+    <rect x="588" y="242" width="128" height="22" rx="11" fill="#fbefff" stroke="#8250df" stroke-width="1"/>
+    <text x="652" y="256.8" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#6639ba">mode: 'include'</text>
+    <text x="588" y="284" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#6639ba">Result: #50, #41, #42, c1</text>
+    <text x="588" y="303" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#59636e">Emits parent &amp; children (deduped)</text>
+    <text x="588" y="321" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#59636e">Supports recursive max-depth 1..10</text>
+  </g>
+
+</svg>

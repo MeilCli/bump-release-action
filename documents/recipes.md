@@ -6,7 +6,7 @@ Practical workflow patterns for real-world repositories, followed by solutions t
 
 ### 1. GitHub Action Repository (Manual + Scheduled Releases)
 
-This mirrors how `MeilCli/bump-release-action` releases itself: manual on-demand releases via `workflow_dispatch` (with `bump`, `dry_run`, `draft`, and `pre_release` controls) combined with a twice-monthly schedule, Node 24, `pnpm`, and moving major version branches (`@v3`).
+This mirrors how `MeilCli/bump-release-action` releases itself: manual on-demand releases via `workflow_dispatch` (with `bump`, `dry_run`, `draft`, and `pre_release` controls) combined with a twice-monthly schedule, Node 24, `pnpm`, and moving major version branches (`@v4`).
 
 ```yaml
 # .github/workflows/release.yml
@@ -48,7 +48,7 @@ jobs:
       - run: pnpm install
       - run: pnpm run build
       - run: pnpm run test
-      - uses: MeilCli/bump-release-action@v3
+      - uses: MeilCli/bump-release-action@v4
         with:
           config_path: '.github/bump.yml'
           bump: ${{ github.event.inputs.bump }}
@@ -105,7 +105,7 @@ You can chain a downstream publish step using the action's outputs:
 
 ```yaml
       - id: release
-        uses: MeilCli/bump-release-action@v3
+        uses: MeilCli/bump-release-action@v4
         with:
           config_path: '.github/bump.yml'
           dry_run: ${{ github.event.inputs.dry_run }}
@@ -123,14 +123,14 @@ When `files` is configured, `bump-release-action` pushes a version-bump commit d
 2. Store it as a repository secret (e.g., `RELEASE_TOKEN`) and pass it to `github_token`:
 
 ```yaml
-      - uses: MeilCli/bump-release-action@v3
+      - uses: MeilCli/bump-release-action@v4
         with:
           config_path: '.github/bump.yml'
           github_token: ${{ secrets.RELEASE_TOKEN }}
 ```
 
 > [!NOTE]
-> Commits pushed using the default `GITHUB_TOKEN` do not trigger follow-up workflows (`on: push`), whereas commits pushed with a PAT or GitHub App token **do** trigger workflows. Keep this in mind if you have CI or publish workflows triggered on pushes or releases.
+> Commits pushed using the default `GITHUB_TOKEN` do not trigger follow-up workflows (`on: push`), whereas commits pushed with a PAT or GitHub App token **do** trigger workflows. Keep this in mind if you have CI or publish workflows triggered on pushes or releases. If your protected branch requires signed **Verified** commits, also set `branch.commit-strategy: 'github-api'` in `.github/bump.yml`.
 
 ---
 
@@ -139,13 +139,13 @@ When `files` is configured, `bump-release-action` pushes a version-bump commit d
 If your repository is hosted on GitHub Enterprise Server rather than `github.com`, specify `base_url` without a protocol prefix (`https://`):
 
 ```yaml
-      - uses: MeilCli/bump-release-action@v3
+      - uses: MeilCli/bump-release-action@v4
         with:
           config_path: '.github/bump.yml'
           base_url: 'github.example.com'
 ```
 
-`base_url` is used both when constructing the authenticated git push remote URL and when generating commit links in release notes.
+`base_url` is used when resolving GitHub REST (`/api/v3`, or `api.<host>` for `.ghe.com`) and GraphQL API endpoints, constructing the authenticated git push remote URL, and generating commit links in release notes.
 
 ---
 
@@ -154,7 +154,7 @@ If your repository is hosted on GitHub Enterprise Server rather than `github.com
 Always verify configuration changes with `dry_run: 'true'`:
 
 ```yaml
-      - uses: MeilCli/bump-release-action@v3
+      - uses: MeilCli/bump-release-action@v4
         with:
           config_path: '.github/bump.yml'
           dry_run: 'true'
@@ -207,12 +207,12 @@ Inspect the workflow log sections `--- Dry Run Change Version ---`, `--- Dry Run
 
 ### `cannot find replace version, <line>:<start>` or `did not replaced version`
 
-**Cause:** The target `line` (1-indexed) in a `files` entry is out of range or does not contain a `X.Y.Z` (`\d+\.\d+\.\d+`) version string at or after `start` (0-indexed).
+**Cause:** The target `line` (1-indexed) in a `files` entry is out of range or does not contain a `X.Y.Z` (or `X.Y.Z-prerelease`) version string at or after `start` (0-indexed).
 
 **Fix:**
 - Double-check the exact 1-indexed line number in the file (for example, `"version": "1.2.3"` in `package.json` is typically line `3`).
 - If using `start`, verify it is a 0-indexed character position **before** the first digit of the target `X.Y.Z` version.
-- Test with `dry_run: 'true'` to inspect the planned diff before publishing.
+- Run offline validation in PR CI (`validate_only: 'true'` or `bump-release validate -c .github/bump.yml`) to catch line-number drift early, and test with `dry_run: 'true'` to inspect the planned diff before publishing.
 
 ---
 
@@ -233,6 +233,7 @@ Inspect the workflow log sections `--- Dry Run Change Version ---`, `--- Dry Run
 ## Related Guides
 
 - [Getting Started](./getting-started.md)
+- [CLI Guide](./cli.md)
 - [Configuration Reference](./configuration.md)
 - [Commit Calculating Strategy](./commit-calculating-strategy.md)
 - [Versioning & File Updates](./versioning-and-files.md)

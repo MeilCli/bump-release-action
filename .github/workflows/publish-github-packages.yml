@@ -1,0 +1,118 @@
+name: Publish GitHub Packages
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Semantic version to publish (with or without leading v)'
+        type: string
+        required: true
+      pre_release:
+        description: 'Publish with the next dist-tag'
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Run pnpm publish with --dry-run without uploading to GitHub Packages'
+        type: boolean
+        default: false
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Semantic version to publish (defaults to packages/cli/package.json)'
+        type: string
+        required: false
+        default: ''
+      pre_release:
+        description: 'Publish with the next dist-tag'
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Run pnpm publish with --dry-run without uploading to GitHub Packages'
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-github-packages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Resolve package version and dist-tag
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PRE_RELEASE: ${{ inputs.pre_release }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRE_RELEASE: ${{ github.event.release.prerelease }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          node --input-type=module -e '
+          import fs from "node:fs";
+          const pkgPath = "packages/cli/package.json";
+          const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+          const rawVersion =
+              [process.env.INPUT_VERSION, process.env.RELEASE_TAG, pkg.version]
+                  .map((value) => (value ?? "").trim())
+                  .find(Boolean) ?? "";
+          const version = rawVersion.replace(/^v/, "");
+          const semverRegex =
+              /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
+          const match = semverRegex.exec(version);
+          if (!match) {
+              throw new Error(`Invalid semantic version: "${rawVersion}"`);
+          }
+          pkg.version = version;
+          fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 4)}\n`, "utf8");
+          const isPreRelease =
+              process.env.INPUT_PRE_RELEASE === "true" ||
+              (process.env.EVENT_NAME === "release" && process.env.RELEASE_PRE_RELEASE === "true") ||
+              Boolean(match[4]);
+          const distTag = isPreRelease ? "next" : "latest";
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\ndist_tag=${distTag}\n`);
+          console.log(`Resolved @meilcli/bump-release version=${version}, dist_tag=${distTag}`);
+          '
+      - run: pnpm run build
+      - run: pnpm run test
+      - name: Verify CLI bundle version
+        env:
+          EXPECTED_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          ACTUAL_VERSION="$(node packages/cli/dist/index.mjs --version)"
+          if [ "$ACTUAL_VERSION" != "$EXPECTED_VERSION" ]; then
+            echo "CLI --version mismatch: expected $EXPECTED_VERSION, got $ACTUAL_VERSION" >&2
+            exit 1
+          fi
+          echo "Verified CLI bundle version: $ACTUAL_VERSION"
+      - name: Publish @meilcli/bump-release to GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIST_TAG: ${{ steps.meta.outputs.dist_tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          NPMRC_FILE="$(mktemp)"
+          trap 'rm -f "$NPMRC_FILE"' EXIT
+          chmod 600 "$NPMRC_FILE"
+          cat <<'EOF' > "$NPMRC_FILE"
+          @meilcli:registry=https://npm.pkg.github.com/
+          //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+          EOF
+          PUBLISH_ARGS=(publish packages/cli --no-git-checks --registry https://npm.pkg.github.com/ --tag "$DIST_TAG")
+          if [ "$DRY_RUN" = "true" ]; then
+            PUBLISH_ARGS+=(--dry-run)
+          fi
+          NPM_CONFIG_USERCONFIG="$NPMRC_FILE" pnpm "${PUBLISH_ARGS[@]}"

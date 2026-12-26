@@ -1,3 +1,5 @@
 node_modules
 lib
+packages/*/lib
+packages/*/dist
 eslint_report.json

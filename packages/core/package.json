@@ -1,0 +1,29 @@
+{
+    "name": "@meilcli/bump-release-core",
+    "version": "1.0.5",
+    "description": "Core library for bump-release-action and CLI",
+    "type": "module",
+    "main": "./lib/index.js",
+    "types": "./lib/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./lib/index.d.ts",
+            "default": "./lib/index.js"
+        }
+    },
+    "files": [
+        "lib"
+    ],
+    "scripts": {
+        "build": "tsc -p tsconfig.json"
+    },
+    "license": "MIT",
+    "dependencies": {
+        "@octokit/rest": "22.0.1",
+        "js-yaml": "5.6.0",
+        "semver": "7.8.6"
+    },
+    "devDependencies": {
+        "@types/semver": "7.8.0"
+    }
+}

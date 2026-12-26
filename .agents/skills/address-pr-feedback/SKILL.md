@@ -37,7 +37,7 @@ Use this workflow to inspect pull request checks and review comments, apply fixe
 ## 2. Fix, Verify, and Re-Review
 
 1. Address every failing check and actionable review comment (keep all files, comments, and commit messages in **English**).
-2. Run the `verify-changes` skill (`pnpm run check`, plus `pnpm run pack` + bundle smoke-check + `git checkout -- dist/` if `src/` or dependencies changed).
+2. Run the `verify-changes` skill (`pnpm run check`, plus `pnpm run pack` + bundle smoke checks + `git checkout -- dist/` if `packages/` or dependencies changed).
 3. Run the `review-changes` skill for modified areas and resolve all `[BLOCKING]` findings.
 4. Confirm `git status --short` has no modified `dist/` or leftover `eslint_report.json`.
 

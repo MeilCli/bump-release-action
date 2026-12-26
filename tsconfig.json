@@ -1,16 +1,11 @@
 {
+    "extends": "./tsconfig.base.json",
     "compilerOptions": {
-        "target": "ES2021",
-        "module": "nodenext",
-        "lib": ["ES2021"],
-        "outDir": "./lib",
-        "rootDir": "./src",
-        "types": ["node"],
-        "strict": true,
-        "isolatedModules": true,
-        "esModuleInterop": true,
-        "skipLibCheck": true,
-        "forceConsistentCasingInFileNames": true
+        "noEmit": true,
+        "paths": {
+            "@meilcli/bump-release-core": ["./packages/core/src/index.ts"]
+        }
     },
-    "exclude": ["node_modules", "__test__"]
+    "include": ["packages/*/src/**/*.ts"],
+    "exclude": ["node_modules", "packages/*/lib", "packages/*/dist", "packages/*/__test__"]
 }

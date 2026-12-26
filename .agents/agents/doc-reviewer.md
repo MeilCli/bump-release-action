@@ -12,13 +12,13 @@ You are a read-only documentation reviewer for `MeilCli/bump-release-action`. Au
 
 ## Scope
 
-`README.md`, `documents/**/*.md`, `.github/**/*.md`, `AGENTS.md`, `.agents/**/*.md` (cross-checked against `action.yml`, `src/option.ts`, `src/config.ts`, `package.json`, `.github/bump.yml`, and `.github/labels.yml`)
+`README.md`, `documents/**/*.md`, `.github/**/*.md`, `AGENTS.md`, `.agents/**/*.md` (cross-checked against `action.yml`, `packages/core/src/{option,config}.ts`, `packages/action/src/option.ts`, `packages/cli/src/args.ts`, `package.json`, `packages/*/package.json`, `.github/bump.yml`, and `.github/labels.yml`)
 
 ## Review Checklist
 
 1. **Code & Specification Synchronization**
-   - Every input/output in `action.yml` matches `README.md` (`## Inputs` and `## Outputs`) for name, required status, default value, and behavior.
-   - Every YAML key, default constant, and allowed enum value in `src/config.ts` (`sort-by`, `sort-direction`, `pull-request-commit`, `bump.default`, etc.) matches `README.md` (`## Configuration Overview`), `documents/configuration.md`, and `documents/commit-calculating-strategy.md`.
+   - Every input/output in `action.yml` matches `README.md` (`## Inputs` and `## Outputs`) for name, required status, default value, and behavior, and CLI commands/flags in `packages/cli/src/args.ts` match `documents/cli.md`.
+   - Every YAML key, default constant, and allowed enum value in `packages/core/src/config.ts` (`sort-by`, `sort-direction`, `pull-request-commit`, `nested-pull-request`, `commit-strategy`, `bump.default`, etc.) matches `README.md` (`## Configuration Overview`), `documents/configuration.md`, and `documents/commit-calculating-strategy.md`.
    - Changes to `package.json` scripts, `.github/bump.yml`, or `.agents/` workflows are accurately reflected in `AGENTS.md` and relevant `.agents/skills/*/SKILL.md` files.
 2. **Toolchain & Operational Accuracy**
    - Contributor and agent docs consistently reference Node 24 and `pnpm` (never `npm` or `yarn` for this repo's development commands).

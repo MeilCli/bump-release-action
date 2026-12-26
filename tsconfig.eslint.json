@@ -1,9 +1,12 @@
 {
-    "extends": "./tsconfig.json",
+    "extends": "./tsconfig.base.json",
     "compilerOptions": {
         "rootDir": ".",
-        "noEmit": true
+        "noEmit": true,
+        "paths": {
+            "@meilcli/bump-release-core": ["./packages/core/src/index.ts"]
+        }
     },
-    "include": ["src/**/*.ts", "__test__/**/*.ts", "eslint.config.mjs"],
-    "exclude": ["node_modules"]
+    "include": ["packages/*/src/**/*.ts", "packages/*/__test__/**/*.ts", "packages/*/tsdown.config.ts", "eslint.config.mjs"],
+    "exclude": ["node_modules", "packages/*/lib", "packages/*/dist"]
 }

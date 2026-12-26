@@ -1,0 +1,31 @@
+{
+    "name": "@meilcli/bump-release",
+    "version": "1.0.5",
+    "description": "CLI for semantic version bumping, version file updates, version branches, and GitHub Releases",
+    "type": "module",
+    "bin": {
+        "bump-release": "./dist/index.mjs"
+    },
+    "files": [
+        "dist"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "engines": {
+        "node": ">=24"
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.json && tsdown",
+        "pack": "tsdown"
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/MeilCli/bump-release-action.git",
+        "directory": "packages/cli"
+    },
+    "license": "MIT",
+    "devDependencies": {
+        "@meilcli/bump-release-core": "workspace:*"
+    }
+}
