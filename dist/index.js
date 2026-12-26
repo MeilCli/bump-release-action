@@ -39564,14 +39564,13 @@ function calculateNextVersion(option, config, release, changes) {
                 }
                 if (config.bump.minor.labels.includes(label)) {
                     bump = "minor";
-                    break;
+                    continue;
                 }
                 if (bump == "minor") {
                     continue;
                 }
                 if (config.bump.patch.labels.includes(label)) {
                     bump = "patch";
-                    break;
                 }
             }
         }
