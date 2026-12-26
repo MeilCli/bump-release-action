@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 236" width="960" height="236" role="img" aria-labelledby="title desc">
+  <title id="title">bump-release-action header banner</title>
+  <desc id="desc">Banner illustrating bump-release-action: automated SemVer calculation, version branch sync, and GitHub Release publishing.</desc>
+
+  <defs>
+    <linearGradient id="bg-grad-light" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f6f9ff"/>
+      <stop offset="55%" stop-color="#f4f6fb"/>
+      <stop offset="100%" stop-color="#f3efff"/>
+    </linearGradient>
+    <linearGradient id="accent-grad-light" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0969da"/>
+      <stop offset="55%" stop-color="#8250df"/>
+      <stop offset="100%" stop-color="#1a7f37"/>
+    </linearGradient>
+    <pattern id="dots-light" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#d8dee4"/>
+    </pattern>
+    <clipPath id="header-clip-light">
+      <rect x="1.5" y="1.5" width="957" height="233" rx="15"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#header-clip-light)">
+    <rect x="0" y="0" width="960" height="236" fill="url(#bg-grad-light)"/>
+    <rect x="0" y="0" width="960" height="236" fill="url(#dots-light)" opacity="0.65"/>
+    <rect x="0" y="0" width="960" height="6" fill="url(#accent-grad-light)"/>
+  </g>
+  <rect x="1" y="1" width="958" height="234" rx="16" fill="none" stroke="#d0d7de" stroke-width="1.5"/>
+
+  <!-- Brand Icon -->
+  <g transform="translate(44, 38)">
+    <rect x="0" y="0" width="54" height="54" rx="13" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+    <!-- Package + Upward Bump Arrow -->
+    <path d="M27 13 L39 19.5 L39 33.5 L27 40 L15 33.5 L15 19.5 Z" fill="none" stroke="#0969da" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M15 19.5 L27 26 L39 19.5 M27 26 L27 40" fill="none" stroke="#0969da" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="43" cy="11" r="9" fill="#1a7f37"/>
+    <path d="M43 15 L43 7.5 M39.8 10.5 L43 7.3 L46.2 10.5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Title & Tagline -->
+  <text x="114" y="65" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="34" font-weight="800" letter-spacing="-0.6" fill="#1f2328">bump-release-action</text>
+  <text x="114" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#59636e">GitHub Action for Semantic Versioning &amp; Automated Releases</text>
+  <text x="44" y="128" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" fill="#59636e">Calculate the next SemVer from merged PRs and commits, update versioned files,</text>
+  <text x="44" y="148" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" fill="#59636e">sync major/minor version branches, and publish categorized GitHub Releases.</text>
+
+  <!-- Feature Pills -->
+  
+  <g>
+    <rect x="44" y="174" width="106" height="28" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+    <text x="97" y="192.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#59636e">SemVer Bump</text>
+  </g>
+  <g>
+    <rect x="159" y="174" width="106" height="28" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+    <text x="212" y="192.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#59636e">Release Notes</text>
+  </g>
+  <g>
+    <rect x="274" y="174" width="122" height="28" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+    <text x="335" y="192.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#59636e">Version Branches</text>
+  </g>
+  <g>
+    <rect x="405" y="174" width="80" height="28" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+    <text x="445" y="192.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#59636e">File Sync</text>
+  </g>
+  <g>
+    <rect x="494" y="174" width="74" height="28" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+    <text x="531" y="192.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#59636e">Node 24</text>
+  </g>
+
+  <!-- Right-side Visual Motif: Version Bump Mini-Card -->
+  <g transform="translate(682, 38)">
+    <rect x="0" y="0" width="236" height="160" rx="12" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <text x="18" y="26" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#6e7781">RELEASE PIPELINE</text>
+    <line x1="16" y1="36" x2="220" y2="36" stroke="#d0d7de" stroke-width="1"/>
+
+    <!-- Current tag -> Next tag -->
+    
+  <g>
+    <rect x="18" y="48" width="72" height="26" rx="13" fill="#eaeef2" stroke="#d0d7de" stroke-width="1"/>
+    <text x="54" y="65.2" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#59636e">v1.2.3</text>
+  </g>
+    <path d="M98 61 L126 61 M121 56.5 L126.5 61 L121 65.5" fill="none" stroke="#0969da" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    
+  <g>
+    <rect x="134" y="48" width="84" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37" stroke-width="1"/>
+    <text x="176" y="65.2" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#116329">v1.3.0</text>
+  </g>
+
+    <!-- Mini Branch Sync Row -->
+    <g transform="translate(18, 90)">
+      <circle cx="8" cy="10" r="4.5" fill="#8250df"/>
+      <line x1="12.5" y1="10" x2="34" y2="10" stroke="#8250df" stroke-width="2"/>
+      <circle cx="38" cy="10" r="4.5" fill="#8250df"/>
+      <text x="52" y="14" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#6639ba">branch v1 synced</text>
+    </g>
+
+    <!-- Mini Release Published Row -->
+    <g transform="translate(18, 120)">
+      <rect x="0" y="0" width="200" height="26" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1"/>
+      <circle cx="14" cy="13" r="4" fill="#1a7f37"/>
+      <text x="26" y="17" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0550ae">GitHub Release Published</text>
+    </g>
+  </g>
+
+</svg>

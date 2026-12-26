@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 290" width="900" height="290" role="img" aria-labelledby="title desc">
+  <title id="title">Version branch synchronization diagram</title>
+  <desc id="desc">Shows how base-branch releases automatically merge into major (v1, v2) and optional minor (v1.2) version branches.</desc>
+
+  <defs>
+    <marker id="b-arrow-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6e7681"/>
+    </marker>
+  </defs>
+
+  <rect x="1" y="1" width="898" height="288" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.2"/>
+  <text x="24" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="0.4" fill="#7d8590">VERSION BRANCH SYNCHRONIZATION</text>
+
+  <!-- Track Labels -->
+  
+  <g>
+    <rect x="24" y="71" width="146" height="26" rx="13" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+    <text x="97" y="87.85" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e6edf3">base (master)</text>
+  </g>
+  
+  <g>
+    <rect x="24" y="139" width="146" height="26" rx="13" fill="#13233a" stroke="#58a6ff" stroke-width="1"/>
+    <text x="97" y="155.85" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#79c0ff">major (default)</text>
+  </g>
+  
+  <g>
+    <rect x="24" y="203" width="146" height="26" rx="13" fill="#231a34" stroke="#bc8cff" stroke-width="1"/>
+    <text x="97" y="219.85" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#d2a8ff">minor (optional)</text>
+  </g>
+
+  <!-- Horizontal Tracks -->
+  <line x1="184" y1="84" x2="626" y2="84" stroke="#6e7681" stroke-width="2.5"/>
+  <line x1="265" y1="152" x2="435" y2="152" stroke="#58a6ff" stroke-width="2.5"/>
+  <line x1="560" y1="152" x2="626" y2="152" stroke="#58a6ff" stroke-width="2.5"/>
+  <line x1="265" y1="216" x2="435" y2="216" stroke="#bc8cff" stroke-width="2.2" stroke-dasharray="5 3"/>
+
+  <!-- Merge connectors from base-branch down to version branches -->
+  <path d="M 265 92 L 265 141" fill="none" stroke="#6e7681" stroke-width="1.5" marker-end="url(#b-arrow-dark)"/>
+  <path d="M 265 160 L 265 205" fill="none" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#b-arrow-dark)"/>
+
+  <path d="M 435 92 L 435 141" fill="none" stroke="#6e7681" stroke-width="1.5" marker-end="url(#b-arrow-dark)"/>
+  <path d="M 435 160 L 435 205" fill="none" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#b-arrow-dark)"/>
+
+  <path d="M 560 92 L 560 141" fill="none" stroke="#6e7681" stroke-width="1.5" marker-end="url(#b-arrow-dark)"/>
+  <path d="M 560 160 L 560 205" fill="none" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#b-arrow-dark)"/>
+
+  <!-- Release Tags above base-branch -->
+  
+  <g>
+    <rect x="232" y="42" width="66" height="22" rx="11" fill="#12261e" stroke="#3fb950" stroke-width="1"/>
+    <text x="265" y="56.85" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#56d364">v1.2.0</text>
+  </g>
+  
+  <g>
+    <rect x="402" y="42" width="66" height="22" rx="11" fill="#12261e" stroke="#3fb950" stroke-width="1"/>
+    <text x="435" y="56.85" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#56d364">v1.2.1</text>
+  </g>
+  
+  <g>
+    <rect x="527" y="42" width="66" height="22" rx="11" fill="#2c2210" stroke="#d29922" stroke-width="1"/>
+    <text x="560" y="56.85" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e3b341">v2.0.0</text>
+  </g>
+
+  <!-- Base commits -->
+  <circle cx="195" cy="84" r="8" fill="#0d1117" stroke="#6e7681" stroke-width="2.2"/>
+  <circle cx="265" cy="84" r="8" fill="#12261e" stroke="#3fb950" stroke-width="2.2"/>
+  <circle cx="350" cy="84" r="8" fill="#0d1117" stroke="#6e7681" stroke-width="2.2"/>
+  <circle cx="435" cy="84" r="8" fill="#12261e" stroke="#3fb950" stroke-width="2.2"/>
+  <circle cx="560" cy="84" r="8" fill="#2c2210" stroke="#d29922" stroke-width="2.2"/>
+
+  <!-- Major branch commits -->
+  <circle cx="265" cy="152" r="8" fill="#13233a" stroke="#58a6ff" stroke-width="2.2"/>
+  <circle cx="435" cy="152" r="8" fill="#13233a" stroke="#58a6ff" stroke-width="2.2"/>
+  
+  <g>
+    <rect x="450" y="140" width="34" height="24" rx="12" fill="#13233a" stroke="#58a6ff" stroke-width="1"/>
+    <text x="467" y="156.025" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#79c0ff">v1</text>
+  </g>
+
+  <circle cx="560" cy="152" r="8" fill="#13233a" stroke="#58a6ff" stroke-width="2.2"/>
+  
+  <g>
+    <rect x="576" y="140" width="34" height="24" rx="12" fill="#13233a" stroke="#58a6ff" stroke-width="1"/>
+    <text x="593" y="156.025" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#79c0ff">v2</text>
+  </g>
+
+  <!-- Minor branch commits -->
+  <circle cx="265" cy="216" r="8" fill="#231a34" stroke="#bc8cff" stroke-width="2.2"/>
+  <circle cx="435" cy="216" r="8" fill="#231a34" stroke="#bc8cff" stroke-width="2.2"/>
+  
+  <g>
+    <rect x="450" y="204" width="48" height="24" rx="12" fill="#231a34" stroke="#bc8cff" stroke-width="1"/>
+    <text x="474" y="220.025" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#d2a8ff">v1.2</text>
+  </g>
+
+  <circle cx="560" cy="216" r="8" fill="#231a34" stroke="#bc8cff" stroke-width="2.2"/>
+  
+  <g>
+    <rect x="576" y="204" width="48" height="24" rx="12" fill="#231a34" stroke="#bc8cff" stroke-width="1"/>
+    <text x="600" y="220.025" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#d2a8ff">v2.0</text>
+  </g>
+
+  <!-- Consumer Reference Card on Right -->
+  <rect x="652" y="44" width="224" height="196" rx="10" fill="#0d1117" stroke="#30363d" stroke-width="1.2"/>
+  <text x="668" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#e6edf3">How Consumers Pin Refs</text>
+  <line x1="668" y1="78" x2="860" y2="78" stroke="#30363d" stroke-width="1"/>
+
+  <text x="668" y="102" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#79c0ff">@v1</text>
+  <text x="668" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Follows latest 1.x.x release</text>
+
+  <text x="668" y="148" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#d2a8ff">@v1.2</text>
+  <text x="668" y="164" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Follows latest 1.2.x patch</text>
+
+  <text x="668" y="194" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#56d364">@v1.2.1</text>
+  <text x="668" y="210" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Pinned to exact release tag</text>
+
+  <!-- Footer Note -->
+  <text x="24" y="270" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#8b949e">Shown with <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#e6edf3">version-branch-prefix: 'v'</tspan>, <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#e6edf3">create-major-version-branch: true</tspan>, and <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#e6edf3">create-minor-version-branch: true</tspan>.</text>
+
+</svg>
