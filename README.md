@@ -13,15 +13,16 @@
   <img alt="Runtime: Node 24" src="https://img.shields.io/badge/runtime-node24-339933.svg" />
 </p>
 
-**`bump-release-action`** calculates the next Semantic Version (`major` / `minor` / `patch`) from your latest GitHub Release, merged pull requests, and commits—then updates versioned files, synchronizes moving version branches (`v1`, `v1.2`), and publishes a categorized GitHub Release. Originally built for releasing GitHub Actions, it works cleanly for libraries and applications as well.
+**`bump-release-action`** calculates the next Semantic Version (`major` / `minor` / `patch`) from your latest GitHub Release, merged pull requests, and commits—then updates versioned files, synchronizes moving version branches (`v1`, `v1.2`), and publishes or updates a categorized GitHub Release. Available both as a **GitHub Action** (`MeilCli/bump-release-action`) and as a standalone **CLI** (`@meilcli/bump-release`).
 
 ## Key Features
 
-- **Automatic SemVer calculation** from pull request labels, commit prefixes, or a manual `bump` override
-- **Categorized release notes** with customizable headings, prefixes/postfixes, sorting, and commit prefix replacers
-- **Moving version branches** (`v1` major branch enabled by default, `v1.2` minor branch opt-in)
-- **Targeted file version updates** (`package.json`, manifests, or any text file) with downgrade protection
-- **Safe `dry_run` previews**, plus `draft`, `pre_release`, and GitHub Enterprise Server (`base_url`) support
+- **Automatic SemVer calculation** from pull request labels, commit prefixes, a manual `bump` override, or an explicit `version` from external tools
+- **Categorized release notes** with customizable headings, prefixes/postfixes, sorting, commit prefix replacers, and **nested/epic pull request expansion** (`release.nested-pull-request`)
+- **Release create, update, and upsert modes** (`release_mode`: `create` | `update` | `upsert`) supporting continuous Draft updates and existing `target_tag` release-note regeneration
+- **Moving version branches & verified commits** (`v1` major / `v1.2` minor branches, plus `branch.commit-strategy: 'github-api'` for GitHub-signed verified commits)
+- **Targeted file version updates & offline validation** (`validate_only` / `bump-release validate` with `expected_version` checks)
+- **GitHub Action & standalone CLI** (`@meilcli/bump-release`) with safe `dry_run`, `draft`, `pre_release`, `skip_*`, `base_branch`, and GitHub Enterprise Server (`base_url`) support
 
 <p align="center">
   <picture>
@@ -34,6 +35,7 @@
 ## Table of Contents
 
 - [Quick Start](#quick-start)
+- [CLI Usage](#cli-usage)
 - [Default Commit Calculating Strategy](#default-commit-calculating-strategy)
 - [Inputs](#inputs)
 - [Outputs](#outputs)
@@ -186,6 +188,31 @@ files:
 
 ---
 
+## CLI Usage
+
+The `@meilcli/bump-release` package provides the `bump-release` CLI (Node 24+) backed by the same core engine as the GitHub Action:
+
+```bash
+# Validate .github/bump.yml and configured files offline (no GitHub token required)
+bump-release validate --expected-version 1.2.3
+
+# Preview calculated current and next version as JSON
+bump-release version --json
+
+# Dry-run a full release (or preview an epic branch via --base-branch)
+bump-release run --dry-run --base-branch epic/v2
+
+# Continuously update or create a draft release
+bump-release run --release-mode upsert --draft
+
+# Regenerate release notes for an existing published tag without mutating files or git
+bump-release release --release-mode update --target-tag v1.2.0
+```
+
+See the [CLI Guide](./documents/cli.md) for all commands (`run`, `release`, `version`, `validate`, `help`), flags, and environment auto-detection rules.
+
+---
+
 ## Default Commit Calculating Strategy
 
 By default (`release.pull-request-commit: 'exclude'`), merged pull requests are evaluated using their **PR title and labels** while their merge commits and branch commits are excluded. Direct commits pushed to `branch.base-branch` are still included.
@@ -198,7 +225,7 @@ By default (`release.pull-request-commit: 'exclude'`), merged pull requests are 
   </picture>
 </p>
 
-See [Commit Calculating Strategy](./documents/commit-calculating-strategy.md) for visual diagrams of all four modes (`exclude`, `include`, `include_merge_commit_only`, and `include_branch_commit_only`).
+See [Commit Calculating Strategy](./documents/commit-calculating-strategy.md) for visual diagrams of all four `pull-request-commit` modes and details on `release.nested-pull-request` expansion for epic/develop branches.
 
 ---
 
@@ -206,16 +233,29 @@ See [Commit Calculating Strategy](./documents/commit-calculating-strategy.md) fo
 
 | Name | Required | Default | Description |
 | :--- | :---: | :--- | :--- |
-| `repository` | Yes | `${{ github.repository }}` | Target repository in `owner/repository` format. |
-| `base_url` | No | `github.com` | Hostname where the repository is hosted (used for git push remotes and commit links; set for GitHub Enterprise Server). |
-| `github_token` | Yes | `${{ github.token }}` | GitHub token used to read PRs/releases and push commits, branches, and releases. |
-| `commit_user` | Yes | `github-action` | Git author name used when committing version updates or merging version branches. |
-| `commit_email` | Yes | `41898282+github-actions[bot]@users.noreply.github.com` | Git author email used when committing version updates or merging version branches. |
+| `repository` | Yes* | `${{ github.repository }}` | Target repository in `owner/repository` format. |
+| `base_url` | No | `github.com` | Hostname where the repository is hosted (used for git push remotes, API URLs, and commit links; set for GitHub Enterprise Server). |
+| `github_token` | Yes* | `${{ github.token }}` | GitHub token used to read PRs/releases and push commits, branches, and releases. |
+| `commit_user` | Yes* | `github-action` | Git author name used when committing version updates or merging version branches. |
+| `commit_email` | Yes* | `41898282+github-actions[bot]@users.noreply.github.com` | Git author email used when committing version updates or merging version branches. |
 | `config_path` | Yes | — | Path to the YAML configuration file (e.g., `.github/bump.yml`). |
 | `bump` | No | `""` | Manual bump override (`major`, `minor`, `patch`, or empty string for automatic calculation). |
-| `dry_run` | No | `false` | If `'true'`, skips file writes, git pushes, and release creation while logging planned output. |
-| `draft` | No | `false` | If `'true'`, creates the GitHub Release as a draft. |
+| `version` | No | `""` | Explicit semantic version to release (skips automatic bump calculation; useful with external versioning tools). |
+| `dry_run` | No | `false` | If `'true'`, skips file writes, git pushes, and release creation/updates while logging planned output. |
+| `draft` | No | `false` | If `'true'`, creates or keeps the GitHub Release as a draft. |
 | `pre_release` | No | `false` | If `'true'`, marks the GitHub Release as a prerelease. |
+| `validate_only` | No | `false` | If `'true'`, only validates `config_path` and configured `files` version targets offline without git or GitHub API calls. |
+| `expected_version` | No | `""` | Optional semantic version asserted against all configured `files` entries when `validate_only` is `'true'`. |
+| `skip_branch_check` | No | `false` | If `'true'` (requires `dry_run: 'true'` or skipping git mutations), skips the `branch.base-branch` guard and reads commit history from `HEAD`. |
+| `skip_file_update` | No | `false` | If `'true'`, skips updating configured `files` and committing version bumps to `base-branch`. |
+| `skip_git_push` | No | `false` | If `'true'`, skips committing/pushing `base-branch` updates and creating/merging/pushing version branches. |
+| `skip_version_branch` | No | `false` | If `'true'`, skips creating or updating major/minor version branches. |
+| `skip_release` | No | `false` | If `'true'`, skips creating or updating the GitHub Release. |
+| `release_mode` | No | `create` | Release publishing mode: `create` (default), `update` (update existing draft or `target_tag`), or `upsert` (update if found, else create). Invalid values fail fast. |
+| `target_tag` | No | `""` | Specific existing release tag to update or regenerate release notes for (requires `release_mode` `update` or `upsert`; performs no git or file mutations). |
+| `base_branch` | No | `""` | Override `branch.base-branch` from `bump.yml` at runtime (useful for dry-run or prerelease workflows on epic branches). |
+
+> \* `repository`, `github_token`, `commit_user`, and `commit_email` are not required when `validate_only: 'true'`.
 
 ---
 
@@ -223,9 +263,9 @@ See [Commit Calculating Strategy](./documents/commit-calculating-strategy.md) fo
 
 | Name | Description |
 | :--- | :--- |
-| `current_version` | Resolved current Semantic Version before bumping (or `release.initial-version` on the first release). |
-| `next_version` | Calculated next Semantic Version for the release. |
-| `release` | JSON response returned by GitHub's `createRelease` API (empty string `""` when `dry_run` is `'true'`). |
+| `current_version` | Resolved current Semantic Version before bumping (or `release.initial-version` on the first release; empty string on `validate_only`). |
+| `next_version` | Calculated next Semantic Version for the release (empty string on `validate_only`). |
+| `release` | JSON response returned by GitHub's `createRelease` / `updateRelease` API (empty string `""` on `dry_run`, `validate_only`, or `skip_release`). |
 
 ---
 
@@ -235,8 +275,8 @@ Every section in `.github/bump.yml` is optional and falls back to built-in defau
 
 | Section | Purpose | Key Options & Defaults |
 | :--- | :--- | :--- |
-| `release` | Release title, tag, notes formatting, sorting, and PR commit filtering | `body-title` (`"What's Changed"`), `body-when-empty-changes` (`"This release has no changes"`), `initial-version` (`'1.0.0'`), `sort-by` (`'commit_at'`), `sort-direction` (`'descending'`), `pull-request-commit` (`'exclude'`), `commit-note-replacers` |
-| `branch` | Base branch validation, major/minor version branches, and bump commit naming | `base-branch` (`'master'`), `create-major-version-branch` (`true`), `create-minor-version-branch` (`false`), `version-branch-prefix`/`postfix`, `bump-version-commit-prefix`/`postfix` |
+| `release` | Release title, tag, notes formatting, sorting, PR commit filtering, and nested PR expansion | `body-title` (`"What's Changed"`), `body-when-empty-changes` (`"This release has no changes"`), `initial-version` (`'1.0.0'`), `sort-by` (`'commit_at'`), `sort-direction` (`'descending'`), `pull-request-commit` (`'exclude'`), `nested-pull-request` (`mode: 'exclude'`, `labels: []`, `branches: []`, `max-depth: 1`), `commit-note-replacers` |
+| `branch` | Base branch validation, major/minor version branches, commit strategy, and bump commit naming | `base-branch` (`'master'`), `create-major-version-branch` (`true`), `create-minor-version-branch` (`false`), `commit-strategy` (`'git'` \| `'github-api'`), `version-branch-prefix`/`postfix`, `bump-version-commit-prefix`/`postfix` |
 | `categories` | Ordered PR/commit categorization for release notes | `title` (`'Changes'`), `labels`, `skip-label`, `commits`, `changes-prefix`/`postfix` (first-match wins; entries sharing a `title` merge under one heading) |
 | `bump` | Automatic SemVer bump rules (`major` > `minor` > `patch` > `default`) | `default` (`'patch'`), `major.{labels,commits}`, `minor.{labels,commits}`, `patch.{labels,commits}` |
 | `files` | Line-targeted `X.Y.Z` version replacement committed to `base-branch` | `file-path`, `line` (1-indexed), `start` (0-indexed optional); skips downgrades and already-current versions |
@@ -250,10 +290,11 @@ For every option, type, default, and edge case, see the [Configuration Reference
 | Guide | Topics Covered |
 | :--- | :--- |
 | [Getting Started](./documents/getting-started.md) | Prerequisites, minimal setup, `dry_run` preview, and first-release behavior |
+| [CLI Guide](./documents/cli.md) | Installing and using `@meilcli/bump-release` (`run`, `release`, `version`, `validate`, flags, and `--json`) |
 | [Configuration Reference](./documents/configuration.md) | Complete `.github/bump.yml` reference for `release`, `branch`, `categories`, `bump`, and `files` |
-| [Commit Calculating Strategy](./documents/commit-calculating-strategy.md) | Visual guide to `exclude`, `include`, `include_merge_commit_only`, and `include_branch_commit_only` |
-| [Versioning & File Updates](./documents/versioning-and-files.md) | SemVer priority rules, tag parsing, `inputs.bump` override, and targeted file version replacement |
-| [Branching & Releases](./documents/branching-and-releases.md) | Major/minor version branch sync, release note formatting, `draft`/`pre_release`/`dry_run`, and Marketplace notes |
+| [Commit Calculating Strategy](./documents/commit-calculating-strategy.md) | Visual guide to `pull-request-commit` modes and `release.nested-pull-request` epic expansion |
+| [Versioning & File Updates](./documents/versioning-and-files.md) | SemVer priority rules, tag parsing, `bump`/`version` overrides, offline validation, and file replacement |
+| [Branching & Releases](./documents/branching-and-releases.md) | Version branches, verified commits (`github-api`), `release_mode` / `target_tag`, `draft`/`pre_release`/`dry_run`, and Marketplace notes |
 | [Recipes & Troubleshooting](./documents/recipes.md) | Real-world workflow templates, protected branches with PATs, GitHub Enterprise Server, and common errors |
 
 ---

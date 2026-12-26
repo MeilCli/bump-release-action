@@ -110,14 +110,44 @@ To associate git history with pull requests, the action:
 
 1. Lists commits on `branch.base-branch` using `git log`, stopping at the commit SHA of the latest GitHub Release tag (if one exists).
 2. Queries closed pull requests targeting `branch.base-branch` via the GitHub REST API, filtering for merged PRs with a `merge_commit_sha`.
-3. Matches each merged PR to the commit in `git log` whose SHA equals `merge_commit_sha`, and fetches up to **250 commits** belonging to that PR (`pulls.listCommits`, up to 5 pages of 50 commits).
-4. Applies the configured `release.pull-request-commit` rule in [`src/calculate.ts`](../src/calculate.ts) to build the final list of changes passed to version calculation and release note generation.
+3. Matches each merged PR to the commit in `git log` whose SHA equals `merge_commit_sha` and collects its branch commits:
+   - Uses `pulls.listCommits` (up to 250 commits across 5 pages), and automatically upgrades to local `git log <mergeSha>^1..<mergeSha>^2` when a merge commit reaches 250+ commits (lifting GitHub's 250-commit API cap so large PRs never leak branch commits).
+4. Applies the configured `release.pull-request-commit` and `release.nested-pull-request` rules in [`packages/core/src/calculate.ts`](../packages/core/src/calculate.ts) to build the final list of changes passed to version calculation and release note generation.
 
 > [!NOTE]
 > Because matching uses each PR's `merge_commit_sha`, squash-merged and standard merge-commit PRs are matched cleanly. Rebase-merged PRs where GitHub sets `merge_commit_sha` to the rebased tip commit are matched on that tip commit.
 
+---
+
+## Nested Pull Requests (`release.nested-pull-request`)
+
+When developing large features on long-lived `epic/*` or `develop` branches, individual feature/fix PRs target the epic branch and a single integration PR later merges `epic/*` into `branch.base-branch`.
+
+Enable `release.nested-pull-request` to expand those integration PRs into their merged child PRs for both SemVer bump calculation and release notes:
+
+```yaml
+release:
+  nested-pull-request:
+    mode: 'replace' # 'exclude' (default) | 'replace' | 'include'
+    labels:
+      - 'Epic'
+    branches:
+      - 'epic/*'
+      - 'develop'
+    max-depth: 2 # 1..10 (default: 1)
+```
+
+| Mode | Behavior |
+| :--- | :--- |
+| `'exclude'` *(default)* | Evaluates only PRs directly targeting `branch.base-branch`. |
+| `'replace'` | Replaces each matching parent PR with its expanded child PRs (keeps the parent PR itself if 0 child PRs are found). |
+| `'include'` | Emits both the parent PR and its expanded child PRs (deduplicated by PR number). |
+
+Child PRs are matched against the parent PR's branch commit set (preferring local `git log <sha>^1..<sha>^2` for merge commits, with a `merged_at` window fallback bounded by the previous release commit timestamp for 250+-commit squash-merged epics). Cross-repository and deleted-fork PRs are never expanded, and visited branch/PR tracking prevents infinite recursion on back-merge cycles.
+
 ## Related Guides
 
+- [CLI Guide](./cli.md)
 - [Configuration Reference](./configuration.md)
 - [Versioning & File Updates](./versioning-and-files.md)
 - [Branching & Releases](./branching-and-releases.md)
