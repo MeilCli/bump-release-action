@@ -25,14 +25,22 @@ If `version-branch-prefix` and `version-branch-postfix` are omitted, the branch 
 
 ### How Synchronization Runs
 
-For each enabled version branch (major, minor, or both), [`pushVersionBranch`](../src/git.ts):
+For each enabled version branch (major, minor, or both), [`pushVersionBranch`](../packages/core/src/git.ts) (when `branch.commit-strategy` is `'git'`, default):
 
-1. Skips completely if `dry_run: 'true'` or if both `create-major-version-branch` and `create-minor-version-branch` are `false`.
+1. Skips completely if `dry_run: 'true'`, `skip_version_branch: 'true'`, `skip_git_push: 'true'`, or if both `create-major-version-branch` and `create-minor-version-branch` are `false`.
 2. Runs `git fetch -p` and checks whether the target version branch already exists locally or on `origin`.
 3. Checks out the existing branch (tracking `origin/<branch>` if remote-only) or creates a new branch if it does not yet exist.
 4. Merges `branch.base-branch` into the version branch with `git merge --no-edit <base-branch>`.
    - If a merge conflict occurs, the action aborts the merge (`git merge --abort`) and fails with `failed merge branch`.
 5. Pushes the updated version branch to the remote repository and checks out `branch.base-branch` again.
+
+### Verified Commits (`branch.commit-strategy: 'github-api'`)
+
+If your repository enforces signed commits (GitHub's **Verified** badge), set `branch.commit-strategy: 'github-api'` in `.github/bump.yml`. Instead of running local `git commit` / `git push` / `git merge`, [`packages/core/src/git_api.ts`](../packages/core/src/git_api.ts):
+
+- Creates base-branch version-bump commits via GitHub's GraphQL `createCommitOnBranch` mutation (automatically signed by GitHub with optimistic `expectedHeadOid` concurrency protection).
+- Creates missing version branches via `git.createRef` and merges existing version branches via `repos.merge`.
+- Forwards the verified commit SHA as `target_commitish` when creating or updating a GitHub Release.
 
 > [!TIP]
 > If you do **not** want moving version branches (for example, in a standard application or npm library repository that uses git tags only), set:
@@ -56,12 +64,12 @@ For each enabled version branch (major, minor, or both), [`pushVersionBranch`](.
 
 ### Release Metadata
 
-When calling GitHub's `repos.createRelease` API, the action constructs:
+When calling GitHub's `repos.createRelease` or `repos.updateRelease` API, the action constructs:
 
 - **Title (`name`)**: `<release.title-prefix><next_version><release.title-postfix>`
-- **Tag (`tag_name`)**: `<release.tag-prefix><next_version><release.tag-postfix>`
-- **Target (`target_commitish`)**: `branch.base-branch`
-- **Flags**: `draft` and `prerelease` from the `draft` and `pre_release` action inputs
+- **Tag (`tag_name`)**: `<release.tag-prefix><next_version><release.tag-postfix>` (or preserves the existing published tag name when regenerating via `target_tag` without an explicit `version` override)
+- **Target (`target_commitish`)**: `branch.base-branch` (or the verified commit SHA / `HEAD` SHA when `commit-strategy: 'github-api'` or `skip_branch_check: 'true'` is used)
+- **Flags**: `draft` and `prerelease` from the `draft` and `pre_release` inputs
 
 ### Body Structure
 
@@ -102,21 +110,43 @@ If `release.commit-note-replacers` is configured, each commit subject is checked
 
 ---
 
-## `draft`, `pre_release`, and `dry_run` Modes
+## Release Modes (`release_mode` and `target_tag`)
+
+By default (`release_mode: 'create'`), every run creates a new GitHub Release. You can also update existing releases:
+
+| Mode | Behavior |
+| :--- | :--- |
+| `'create'` *(default)* | Always creates a new GitHub Release. Rejects `target_tag`. |
+| `'update'` | Updates an existing release. Without `target_tag`, updates the latest draft release (or falls back to a release matching the calculated tag) and fails fast before mutating files/git if none exists. With `target_tag`, updates that specific release (throws if not found). |
+| `'upsert'` | Updates an existing draft / matching release if found; otherwise creates a new release. Ideal for continuously maintaining a Draft release on every merge to `base-branch`. |
+
+### Regenerating Release Notes for an Existing Tag (`target_tag`)
+
+When `target_tag` is set (with `release_mode: 'update'` or `'upsert'`):
+
+- **No file or git mutations** occur (no file edits, commits, or branch pushes).
+- For a **published release**, history is walked directly from the tag's commit SHA (dereferencing annotated/signed tag objects via `git.getTag`) back to the closest ancestor published release (skipping prereleases when regenerating a stable release), so detached tag checkouts and maintenance branches work cleanly.
+- Existing published `draft` and `prerelease` flags are preserved unless explicitly enabled, and the existing tag name is preserved unless `version` is explicitly supplied.
+
+---
+
+## `draft`, `pre_release`, `dry_run`, and Step-Skip Modes
 
 | Input | Effect |
 | :--- | :--- |
-| `draft: 'true'` | Creates a draft GitHub Release (`draft: true`). Note that file updates (if configured) and version branches are still pushed unless `dry_run` is also `'true'`. |
+| `draft: 'true'` | Creates or keeps the GitHub Release as a draft (`draft: true`). Passing `draft: 'false'` in `update`/`upsert` mode promotes an existing draft release to published. |
 | `pre_release: 'true'` | Marks the created GitHub Release as a prerelease (`prerelease: true`). Because GitHub's `getLatestRelease` API ignores prereleases, a subsequent run calculates changes from the previous stable release until a non-prerelease is published. |
-| `dry_run: 'true'` | Performs **no** disk writes, git commits, pushes, or GitHub API release creation. Prints planned file diffs, release metadata, formatted body, and versions to the log. Emits `current_version` and `next_version`, and sets `release` output to `""`. |
+| `dry_run: 'true'` | Performs **no** disk writes, git commits, pushes, or GitHub API release creation/updates. Prints planned file diffs, release metadata, formatted body, and versions to the log. Emits `current_version` and `next_version`, and sets `release` output to `""`. |
+| `skip_file_update` / `skip_git_push` / `skip_version_branch` / `skip_release` | Selectively disables individual pipeline stages (useful with external versioning tools or release-only workflows). |
+| `base_branch` | Overrides `branch.base-branch` at runtime without editing `.github/bump.yml`. |
 
 ### Outputs
 
 After execution, the action sets three outputs that downstream workflow steps can consume (for example, to publish a package or send a notification):
 
-- `current_version` — Normalized SemVer string before bumping (or `initial-version` on first release)
-- `next_version` — Calculated SemVer string for this release
-- `release` — Raw JSON string of GitHub's `repos.createRelease` response (`""` during `dry_run`)
+- `current_version` — Normalized SemVer string before bumping (or `initial-version` on first release; `""` on `validate_only`)
+- `next_version` — Calculated SemVer string for this release (`""` on `validate_only`)
+- `release` — Raw JSON string of GitHub's `repos.createRelease` / `repos.updateRelease` response (`""` during `dry_run`, `validate_only`, or `skip_release`)
 
 ---
 
@@ -134,6 +164,7 @@ If your consumers reference a moving major version branch (such as `@v3`), you g
 ## Related Guides
 
 - [Getting Started](./getting-started.md)
+- [CLI Guide](./cli.md)
 - [Configuration Reference](./configuration.md)
 - [Versioning & File Updates](./versioning-and-files.md)
 - [Recipes & Troubleshooting](./recipes.md)

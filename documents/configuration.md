@@ -1,6 +1,6 @@
 # Configuration Reference
 
-`bump-release-action` reads its configuration from the YAML file passed to the required `config_path` input (for example, `.github/bump.yml`). Every section and key is optional—omitted keys fall back to sensible defaults defined in [`src/config.ts`](../src/config.ts).
+`bump-release-action` (and the `@meilcli/bump-release` CLI) reads its configuration from the YAML file passed to `config_path` / `--config` (for example, `.github/bump.yml`). Every section and key is optional—omitted keys fall back to sensible defaults defined in [`packages/core/src/config.ts`](../packages/core/src/config.ts).
 
 ## Complete Example
 
@@ -21,6 +21,11 @@ release:
     - replace-prefix: 'fix: '
       new-prefix: ''
   pull-request-commit: 'exclude'
+  nested-pull-request:
+    mode: 'exclude'
+    labels: []
+    branches: []
+    max-depth: 1
 
 branch:
   base-branch: 'master'
@@ -30,6 +35,7 @@ branch:
   create-minor-version-branch: false
   bump-version-commit-prefix: 'v'
   bump-version-commit-postfix: ''
+  commit-strategy: 'git'
 
 categories:
   - title: 'Breaking Changes!'
@@ -88,7 +94,7 @@ files:
 
 ## `release`
 
-Controls release title, tag naming, release note sorting, commit message rewriting, and pull request commit filtering.
+Controls release title, tag naming, release note sorting, commit message rewriting, pull request commit filtering, and nested pull request expansion.
 
 | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -103,6 +109,21 @@ Controls release title, tag naming, release note sorting, commit message rewriti
 | `sort-direction` | `'descending' \| 'ascending'` | `'descending'` | Sort order inside each category section. Invalid values fall back to `'descending'`. |
 | `commit-note-replacers` | `array` | `[]` | Ordered list of prefix replacement rules applied to commit messages in release notes. |
 | `pull-request-commit` | `'exclude' \| 'include' \| 'include_merge_commit_only' \| 'include_branch_commit_only'` | `'exclude'` | Controls whether merge commits and branch commits belonging to merged PRs are included alongside PR metadata. Invalid values fall back to `'exclude'`. |
+| `nested-pull-request` | `object` | `{ mode: 'exclude', labels: [], branches: [], max-depth: 1 }` | Expands merged epic/integration PRs into their child PRs for both SemVer bump calculation and release notes. |
+
+### `release.nested-pull-request`
+
+Useful for large-scale development where feature PRs merge into `epic/*` or `develop` branches before an integration PR merges into `branch.base-branch`:
+
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `mode` | `'exclude' \| 'replace' \| 'include'` | `'exclude'` | `'exclude'` disables expansion (default); `'replace'` replaces a matching parent PR with its child PRs (falls back to the parent PR if it has 0 child PRs); `'include'` includes both the parent PR and its child PRs. Invalid values fall back to `'exclude'`. |
+| `labels` | `string[]` | `[]` | Expand a merged PR when it carries any of these exact label names (e.g., `['Epic']`). |
+| `branches` | `string[]` | `[]` | Expand a merged PR when its head branch matches any wildcard pattern (`*`, `?`), e.g., `['epic/*', 'develop']`. |
+| `max-depth` | `number` | `1` | Maximum recursion depth (positive integer clamped to `1..10`; invalid values fall back to `1`). |
+
+> [!TIP]
+> When `mode` is `'replace'` or `'include'` and both `labels` and `branches` are empty, any same-repository merged PR with child PRs targeting its head branch is expanded up to `max-depth`. Cross-repo and deleted-fork PRs are never expanded.
 
 ### `release.commit-note-replacers[]`
 
@@ -116,25 +137,26 @@ Each entry rewrites a matching commit message prefix before adding it to the rel
 > [!TIP]
 > Replacers are evaluated in order and stop at the **first matching rule** (only one replacer is applied per commit). Entries missing either `replace-prefix` or `new-prefix` are ignored.
 
-See [Commit Calculating Strategy](./commit-calculating-strategy.md) for visual diagrams of all four `pull-request-commit` modes.
+See [Commit Calculating Strategy](./commit-calculating-strategy.md) for visual diagrams of all four `pull-request-commit` modes and details on `nested-pull-request`.
 
 ---
 
 ## `branch`
 
-Controls the required base branch, version branch synchronization, and the commit message used when updating files in `files`.
+Controls the required base branch, version branch synchronization, commit strategy, and the commit message used when updating files in `files`.
 
 | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `base-branch` | `string` | `'master'` | Branch that must be checked out when running the action; also used as the `target_commitish` for releases and the source for version branch merges. |
+| `base-branch` | `string` | `'master'` | Branch that must be checked out when running the action; also used as the `target_commitish` for releases and the source for version branch merges. Can be overridden at runtime with `base_branch` / `--base-branch`. |
 | `version-branch-prefix` | `string` | `""` | Prefix prepended to major/minor version branch names (e.g. `'v'` produces `v1` and `v1.2`). |
 | `version-branch-postfix` | `string` | `""` | Postfix appended to major/minor version branch names (e.g. `'-stable'` produces `v1-stable`). |
 | `create-major-version-branch` | `boolean` | `true` | When `true`, merges `base-branch` into `<prefix><major><postfix>` and pushes it. |
 | `create-minor-version-branch` | `boolean` | `false` | When `true`, merges `base-branch` into `<prefix><major>.<minor><postfix>` and pushes it. |
-| `bump-version-commit-prefix` | `string` | `""` | Prefix for the commit message pushed to `base-branch` when `files` updates occur. Avoid spaces (passed unquoted to `git commit -m`). |
-| `bump-version-commit-postfix` | `string` | `""` | Postfix for the commit message pushed to `base-branch` when `files` updates occur. Avoid spaces (passed unquoted to `git commit -m`). |
+| `bump-version-commit-prefix` | `string` | `""` | Prefix for the commit message pushed to `base-branch` when `files` updates occur. |
+| `bump-version-commit-postfix` | `string` | `""` | Postfix for the commit message pushed to `base-branch` when `files` updates occur. |
+| `commit-strategy` | `'git' \| 'github-api'` | `'git'` | How version bump commits and version branches are pushed. `'git'` uses local `git commit`/`push`/`merge`; `'github-api'` uses GitHub's GraphQL `createCommitOnBranch` and REST refs/merge APIs to produce GitHub-signed **Verified** commits. Invalid values fall back to `'git'`. |
 
-See [Branching & Releases](./branching-and-releases.md) for branch synchronization details and examples.
+See [Branching & Releases](./branching-and-releases.md) for branch synchronization and verified-commit details.
 
 ---
 
@@ -195,6 +217,7 @@ See [Versioning & File Updates](./versioning-and-files.md#updating-versioned-fil
 ## Related Guides
 
 - [Getting Started](./getting-started.md)
+- [CLI Guide](./cli.md)
 - [Commit Calculating Strategy](./commit-calculating-strategy.md)
 - [Versioning & File Updates](./versioning-and-files.md)
 - [Branching & Releases](./branching-and-releases.md)

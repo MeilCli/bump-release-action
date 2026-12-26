@@ -17,7 +17,7 @@ This repository uses itself (`MeilCli/bump-release-action`) with `.github/bump.y
    git branch --show-current
    ```
    If on `master`, create a new branch first: `<type>/<short-kebab-description>` (e.g., `feature/add-foo`, `fix/parse-tag`, `change/update-harness`, `docs/clarify-config`).
-2. Run the `verify-changes` skill (`pnpm run check`, plus `pnpm run pack && git checkout -- dist/` if `src/` or dependencies changed).
+2. Run the `verify-changes` skill (`pnpm run check`, plus `pnpm run pack && git checkout -- dist/` if `packages/` or dependencies changed).
 3. Run the `review-changes` skill to complete applicable code, documentation, and test code reviews with 0 `[BLOCKING]` findings, followed by the `pr-reviewer` gate.
 4. Verify `git status` shows no modifications in `dist/` and no leftover `eslint_report.json`.
 5. Confirm all modified files, comments, commit messages, and PR text are written in **English**.
