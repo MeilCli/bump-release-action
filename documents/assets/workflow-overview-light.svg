@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 312" width="960" height="312" role="img" aria-labelledby="title desc">
+  <title id="title">bump-release-action execution pipeline</title>
+  <desc id="desc">Six-step workflow showing how bump-release-action reads history, collects changes, calculates SemVer, updates files, syncs version branches, and publishes a GitHub Release.</desc>
+
+  <defs>
+    <marker id="arrow-light" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#8c959f"/>
+    </marker>
+  </defs>
+
+  <rect x="1" y="1" width="958" height="310" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2"/>
+  <text x="28" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="0.4" fill="#6e7781">EXECUTION PIPELINE</text>
+
+  <!-- Row 1 Arrows -->
+  <line x1="302" y1="90" x2="340" y2="90" stroke="#8c959f" stroke-width="1.8" marker-end="url(#arrow-light)"/>
+  <line x1="618" y1="90" x2="656" y2="90" stroke="#8c959f" stroke-width="1.8" marker-end="url(#arrow-light)"/>
+
+  <!-- Connector from Step 3 down and across to Step 4 -->
+  <path d="M 796 136 L 796 148 Q 796 151 792 151 L 168 151 Q 164 151 164 154 L 164 158" fill="none" stroke="#8c959f" stroke-width="1.8" marker-end="url(#arrow-light)"/>
+
+  <!-- Row 2 Arrows -->
+  <line x1="302" y1="208" x2="340" y2="208" stroke="#8c959f" stroke-width="1.8" marker-end="url(#arrow-light)"/>
+  <line x1="618" y1="208" x2="656" y2="208" stroke="#8c959f" stroke-width="1.8" marker-end="url(#arrow-light)"/>
+
+  
+  <g>
+    <rect x="28" y="44" width="272" height="92" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <circle cx="52" cy="66" r="11" fill="#ddf4ff" stroke="#0969da" stroke-width="1.3"/>
+    <text x="52" y="70" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0550ae">1</text>
+    <text x="72" y="70" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#1f2328">Read Git History</text>
+    <text x="46" y="93" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">Verify base-branch,</text>
+    <text x="46" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">fetch latest release</text>
+    <text x="46" y="123" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">&amp; list commits</text>
+  </g>
+  <g>
+    <rect x="344" y="44" width="272" height="92" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <circle cx="368" cy="66" r="11" fill="#ddf4ff" stroke="#0969da" stroke-width="1.3"/>
+    <text x="368" y="70" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0550ae">2</text>
+    <text x="388" y="70" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#1f2328">Collect Changes</text>
+    <text x="362" y="93" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">Match merged PRs</text>
+    <text x="362" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">and apply commit</text>
+    <text x="362" y="123" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">calculating strategy</text>
+  </g>
+  <g>
+    <rect x="660" y="44" width="272" height="92" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <circle cx="684" cy="66" r="11" fill="#fff8c5" stroke="#bf8700" stroke-width="1.3"/>
+    <text x="684" y="70" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#7d4e00">3</text>
+    <text x="704" y="70" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#1f2328">Calculate SemVer</text>
+    <text x="678" y="93" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">Evaluate PR labels,</text>
+    <text x="678" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">commit prefixes, or</text>
+    <text x="678" y="123" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">bump input override</text>
+  </g>
+  <g>
+    <rect x="28" y="162" width="272" height="92" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <circle cx="52" cy="184" r="11" fill="#fbefff" stroke="#8250df" stroke-width="1.3"/>
+    <text x="52" y="188" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#6639ba">4</text>
+    <text x="72" y="188" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#1f2328">Update Files (Opt.)</text>
+    <text x="46" y="211" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">Replace versions in</text>
+    <text x="46" y="226" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">configured files &amp;</text>
+    <text x="46" y="241" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">push base-branch</text>
+  </g>
+  <g>
+    <rect x="344" y="162" width="272" height="92" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <circle cx="368" cy="184" r="11" fill="#fbefff" stroke="#8250df" stroke-width="1.3"/>
+    <text x="368" y="188" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#6639ba">5</text>
+    <text x="388" y="188" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#1f2328">Sync Branches</text>
+    <text x="362" y="211" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">Merge &amp; push major</text>
+    <text x="362" y="226" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">(v1) and minor (v1.2)</text>
+    <text x="362" y="241" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">version branches</text>
+  </g>
+  <g>
+    <rect x="660" y="162" width="272" height="92" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <circle cx="684" cy="184" r="11" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.3"/>
+    <text x="684" y="188" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#116329">6</text>
+    <text x="704" y="188" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#1f2328">Publish Release</text>
+    <text x="678" y="211" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">Format categorized</text>
+    <text x="678" y="226" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">release notes &amp; emit</text>
+    <text x="678" y="241" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">action outputs</text>
+  </g>
+
+  <!-- Dry-run footer note -->
+  <rect x="28" y="268" width="904" height="30" rx="7" fill="#ddf4ff" stroke="#0969da" stroke-width="1"/>
+  <text x="44" y="287" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#0550ae">dry_run: true</text>
+  <text x="150" y="287" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">Runs Steps 1–3 normally, then logs planned file diffs, version, and release body without writing files, pushing, or publishing.</text>
+
+</svg>

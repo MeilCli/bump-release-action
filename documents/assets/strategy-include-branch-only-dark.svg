@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 268" width="860" height="268" role="img" aria-labelledby="title desc">
+  <title id="title">Commit calculation strategy: pull-request-commit: 'include_branch_commit_only'</title>
+  <desc id="desc">PR metadata and PR branch commits are included; the merge commit is excluded. Included: PR #12, c1, c2, c3, c4, c5 | Excluded: merge</desc>
+
+  <rect x="1" y="1" width="858" height="266" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.2"/>
+
+  <!-- Header -->
+  <text x="24" y="29" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="700" fill="#e6edf3">pull-request-commit: 'include_branch_commit_only'</text>
+  <text x="24" y="48" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#8b949e">PR metadata and PR branch commits are included; the merge commit is excluded.</text>
+
+  <!-- Branch Labels -->
+  
+  <g>
+    <rect x="24" y="114" width="86" height="24" rx="12" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+    <text x="67" y="129.85" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#e6edf3">base-branch</text>
+  </g>
+  
+  <g>
+    <rect x="24" y="180" width="86" height="24" rx="12" fill="#231a34" stroke="#bc8cff" stroke-width="1"/>
+    <text x="67" y="195.85" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#d2a8ff">pr branch</text>
+  </g>
+
+  <!-- Git Lines -->
+  <line x1="120" y1="126" x2="812" y2="126" stroke="#6e7681" stroke-width="2.5"/>
+  <!-- Fork from c2 (x=280) to pr branch, then merge into merge commit (x=600) -->
+  <path d="M 280 126 C 315 126, 315 192, 355 192 L 525 192 C 565 192, 565 126, 600 126" fill="none" stroke="#bc8cff" stroke-width="2.2"/>
+
+  <!-- PR #12 Metadata Box above merge commit -->
+  <g>
+    <rect x="524" y="62" width="152" height="32" rx="8" fill="#13233a" stroke="#58a6ff" stroke-width="1.5"/>
+    <circle cx="540" cy="78" r="6" fill="#388bfd"/>
+    <path d="M 537.5 78 L 539.3 79.8 L 542.6 76.2" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="553" y="82" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#79c0ff">PR #12 (Feature)</text>
+    <line x1="600" y1="94" x2="600" y2="105" stroke="#58a6ff" stroke-width="1.5" stroke-dasharray="3 2"/>
+  </g>
+
+  <!-- Commit Nodes -->
+  
+  <g>
+    <circle cx="165" cy="126" r="20" fill="#12261e" stroke="#3fb950" stroke-width="2"/>
+    <text x="165" y="130.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#56d364">c1</text>
+    <circle cx="180" cy="111" r="8" fill="#2ea043"/>
+               <path d="M 176.8 111 L 179.2 113.4 L 183.4 108.6" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="165" y="162" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#8b949e">direct commit</text>
+  </g>
+  
+  <g>
+    <circle cx="280" cy="126" r="20" fill="#12261e" stroke="#3fb950" stroke-width="2"/>
+    <text x="280" y="130.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#56d364">c2</text>
+    <circle cx="295" cy="111" r="8" fill="#2ea043"/>
+               <path d="M 291.8 111 L 294.2 113.4 L 298.4 108.6" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="280" y="162" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#8b949e">direct commit</text>
+  </g>
+  
+  <g>
+    <circle cx="390" cy="192" r="20" fill="#12261e" stroke="#3fb950" stroke-width="2"/>
+    <text x="390" y="196.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#56d364">c3</text>
+    <circle cx="405" cy="177" r="8" fill="#2ea043"/>
+               <path d="M 401.8 177 L 404.2 179.4 L 408.4 174.6" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="390" y="228" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#8b949e">PR commit</text>
+  </g>
+  
+  <g>
+    <circle cx="495" cy="192" r="20" fill="#12261e" stroke="#3fb950" stroke-width="2"/>
+    <text x="495" y="196.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#56d364">c4</text>
+    <circle cx="510" cy="177" r="8" fill="#2ea043"/>
+               <path d="M 506.8 177 L 509.2 179.4 L 513.4 174.6" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="495" y="228" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#8b949e">PR commit</text>
+  </g>
+  
+  <g>
+    <circle cx="600" cy="126" r="20" fill="#161b22" stroke="#6e7681" stroke-width="2" stroke-dasharray="4 3"/>
+    <text x="600" y="130.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#7d8590">merge</text>
+    <circle cx="615" cy="111" r="8" fill="#f85149"/>
+               <path d="M 612.2 108.2 L 617.8 113.8 M 617.8 108.2 L 612.2 113.8" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>
+    <text x="600" y="162" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#8b949e">merge commit</text>
+  </g>
+  
+  <g>
+    <circle cx="745" cy="126" r="20" fill="#12261e" stroke="#3fb950" stroke-width="2"/>
+    <text x="745" y="130.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#56d364">c5</text>
+    <circle cx="760" cy="111" r="8" fill="#2ea043"/>
+               <path d="M 756.8 111 L 759.2 113.4 L 763.4 108.6" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="745" y="162" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#8b949e">direct commit</text>
+  </g>
+
+  <!-- Footer Legend & Summary -->
+  <line x1="20" y1="234" x2="840" y2="234" stroke="#30363d" stroke-width="1"/>
+  <g transform="translate(24, 245)">
+    <circle cx="7" cy="6" r="5" fill="#13233a" stroke="#58a6ff" stroke-width="1.5"/>
+    <text x="18" y="10" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">PR (always included)</text>
+
+    <circle cx="152" cy="6" r="5" fill="#12261e" stroke="#3fb950" stroke-width="1.5"/>
+    <text x="163" y="10" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Included commit</text>
+
+    <circle cx="276" cy="6" r="5" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="2.5 2"/>
+    <text x="287" y="10" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Excluded commit</text>
+
+    <text x="812" y="10" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#7d8590">Included: PR #12, c1, c2, c3, c4, c5 | Excluded: merge</text>
+  </g>
+
+</svg>
