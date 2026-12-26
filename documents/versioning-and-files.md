@@ -17,7 +17,7 @@ This guide explains how `bump-release-action` resolves the current version, dete
 The action calls GitHub's `repos.getLatestRelease` endpoint to locate the latest published (non-draft, non-prerelease) GitHub Release and looks up the git commit SHA referenced by `tags/<tag_name>`:
 
 - **No latest release found**: The run is treated as an **initial release**. Both `current_version` and `next_version` return `release.initial-version` (default: `1.0.0`), without applying any bump rule or `inputs.bump` override.
-- **Latest release found**: The tag name is cleaned into a normalized `X.Y.Z` SemVer string in [`cleanTagName`](../src/version.ts):
+- **Latest release found**: The tag name is cleaned into a normalized `X.Y.Z` SemVer string in [`cleanTagName`](../packages/core/src/version.ts):
   1. If `release.tag-prefix` is configured and matches the start of the tag, it is stripped.
   2. If `release.tag-postfix` is configured and matches the end of the tag, it is stripped.
   3. The remaining string is passed to `semver.clean()`. If that returns `null`, a loose fallback extracts digits and dots (`v1` → `1.0.0`, `v1.2` → `1.2.0`, `1.2.3` → `1.2.3`).
@@ -25,20 +25,19 @@ The action calls GitHub's `repos.getLatestRelease` endpoint to locate the latest
 
 ### 2. Determining the Next Version
 
-For non-initial releases, the action evaluates all collected changes (filtered by `release.pull-request-commit`):
+For non-initial releases, the action evaluates all collected changes (filtered by `release.pull-request-commit` and `release.nested-pull-request`):
 
 - **Pull requests** are matched by **exact label name** against `bump.major.labels`, `bump.minor.labels`, and `bump.patch.labels`.
 - **Commits** are matched by **message subject prefix** (`startsWith`) against `bump.major.commits`, `bump.minor.commits`, and `bump.patch.commits`.
 
 Priority order is strictly:
 
-1. **`major`** (`X+1.0.0`) — highest priority; stops scanning as soon as a major match is found.
-2. **`minor`** (`X.Y+1.0`) — takes precedence over `patch` and `bump.default`.
-3. **`patch`** (`X.Y.Z+1`) — takes precedence over `bump.default` (for example, even if `bump.default` is `'minor'`, a matched `patch` rule yields `patch`).
-4. **`bump.default`** — fallback when no change matches any `major`, `minor`, or `patch` rule (default: `'patch'`).
-
-> [!IMPORTANT]
-> **Manual override (`inputs.bump`)**: If the workflow passes `bump: 'major'`, `bump: 'minor'`, or `bump: 'patch'` (lowercase exact match), it overrides the automatic bump calculation for non-initial releases. Any other value (such as `''` or `'MAJOR'`) is ignored and falls back to automatic detection.
+1. **`inputs.version` / `--release-version`** — explicit SemVer override (skips automatic bump calculation, manual `bump`, and initial-release fallback; ideal when pairing with external versioning tools).
+2. **`inputs.bump` / `--bump`** — manual bump override (`major`, `minor`, or `patch`) for non-initial releases.
+3. **`major`** (`X+1.0.0`) — highest automatic priority; stops scanning as soon as a major match is found.
+4. **`minor`** (`X.Y+1.0`) — takes precedence over `patch` and `bump.default`.
+5. **`patch`** (`X.Y.Z+1`) — takes precedence over `bump.default` (for example, even if `bump.default` is `'minor'`, a matched `patch` rule yields `patch`).
+6. **`bump.default`** — fallback when no change matches any `major`, `minor`, or `patch` rule (default: `'patch'`).
 
 > [!NOTE]
 > Version calculation and release note categorization are independent: a PR or commit that does not match any entry under `categories` still affects the next version if it matches a rule under `bump`.
@@ -47,7 +46,7 @@ Priority order is strictly:
 
 ## Updating Versioned Files
 
-When `files` is configured in `.github/bump.yml`, the action updates matching version strings before pushing version branches and creating the GitHub Release.
+When `files` is configured in `.github/bump.yml`, the action updates matching version strings before pushing version branches and creating the GitHub Release (unless `skip_file_update: 'true'` is set).
 
 ### Configuration Syntax
 
@@ -72,7 +71,7 @@ files:
 
 ### How Replacement Works
 
-For each configured entry, [`replaceVersion`](../src/file.ts) performs the following steps:
+For each configured entry, [`replaceVersion`](../packages/core/src/file.ts) performs the following steps:
 
 1. Locates the exact 1-indexed `line` while preserving existing line endings (`LF`, `CRLF`, or `CR`).
 2. Slices the line starting at `start` (default `0`) and searches for the first match of `/\d+\.\d+\.\d+/`.
@@ -80,6 +79,15 @@ For each configured entry, [`replaceVersion`](../src/file.ts) performs the follo
    - If `next_version <= matchedVersion`, the line is left **unchanged** (no downgrade, no redundant edit).
    - If `next_version > matchedVersion`, only the matched `X.Y.Z` substring is replaced with `next_version`.
 4. If the target `line` does not exist in the file or no `\d+\.\d+\.\d+` pattern is found at or after `start`, the action throws an error and aborts before committing or publishing.
+
+### Offline Validation (`validate_only` / `bump-release validate`)
+
+To catch drifted line numbers in `files` during PR CI without needing a GitHub token or git push permissions, run:
+
+- **GitHub Action**: `validate_only: 'true'` (with optional `expected_version`)
+- **CLI**: `bump-release validate -c .github/bump.yml --expected-version 1.2.3`
+
+This parses `bump.yml`, verifies every configured `file-path`, `line`, and `start` resolves to a valid SemVer `X.Y.Z` string, and optionally asserts every target matches `expected_version`.
 
 ### Updating Multiple Locations in the Same File
 
@@ -102,12 +110,15 @@ Because `start: 10` skips past `min=1.0.0`, only `current=1.2.3` is replaced wit
 
 ### Base Branch Commit & Push Behavior
 
-- If at least one configured file actually changed on disk (and `dry_run` is `false`), the action configures local git `user.name` / `user.email` from `commit_user` and `commit_email`, runs `git pull origin <base-branch>` with `pull.ff only`, stages every configured `file-path`, commits with message `<bump-version-commit-prefix><next_version><bump-version-commit-postfix>` (avoid spaces in prefix/postfix because the message is passed unquoted to `git commit -m`), and pushes to `branch.base-branch`.
+- If at least one configured file actually changed on disk (and `dry_run`, `skip_file_update`, and `skip_git_push` are `false`):
+  - Under `branch.commit-strategy: 'git'` *(default)*, the action configures local git `user.name` / `user.email` from `commit_user` and `commit_email`, runs `git pull origin <base-branch>` with `pull.ff only`, stages every configured `file-path`, commits with message `<bump-version-commit-prefix><next_version><bump-version-commit-postfix>`, and pushes to `branch.base-branch`.
+  - Under `branch.commit-strategy: 'github-api'`, the action commits the updated files directly via GitHub's GraphQL `createCommitOnBranch` mutation so the commit is signed as **Verified** by GitHub.
 - If all configured files already contain a version equal to or higher than `next_version`, **no commit is created or pushed** to `branch.base-branch`.
 - When `dry_run: 'true'`, files on disk are never modified; planned before/after line diffs are logged to the workflow console instead.
 
 ## Related Guides
 
+- [CLI Guide](./cli.md)
 - [Configuration Reference](./configuration.md)
 - [Commit Calculating Strategy](./commit-calculating-strategy.md)
 - [Branching & Releases](./branching-and-releases.md)

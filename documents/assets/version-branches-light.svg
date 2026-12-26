@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 290" width="900" height="290" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 306" width="900" height="306" role="img" aria-labelledby="title desc">
   <title id="title">Version branch synchronization diagram</title>
-  <desc id="desc">Shows how base-branch releases automatically merge into major (v1, v2) and optional minor (v1.2) version branches.</desc>
+  <desc id="desc">Shows how base-branch releases automatically merge into major (v1, v2) and optional minor (v1.2) version branches via local git or GitHub API Verified commits.</desc>
 
   <defs>
     <marker id="b-arrow-light" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
@@ -9,7 +9,7 @@
     </marker>
   </defs>
 
-  <rect x="1" y="1" width="898" height="288" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2"/>
+  <rect x="1" y="1" width="898" height="304" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2"/>
   <text x="24" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="0.4" fill="#6e7781">VERSION BRANCH SYNCHRONIZATION</text>
 
   <!-- Track Labels -->
@@ -116,6 +116,7 @@
   <text x="668" y="210" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#59636e">Pinned to exact release tag</text>
 
   <!-- Footer Note -->
-  <text x="24" y="270" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#59636e">Shown with <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#1f2328">version-branch-prefix: 'v'</tspan>, <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#1f2328">create-major-version-branch: true</tspan>, and <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#1f2328">create-minor-version-branch: true</tspan>.</text>
+  <text x="24" y="266" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#59636e">Shown with <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#1f2328">version-branch-prefix: 'v'</tspan>, <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#1f2328">create-major-version-branch: true</tspan>, and <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#1f2328">create-minor-version-branch: true</tspan>.</text>
+  <text x="24" y="286" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#59636e">Supports <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#1f2328">commit-strategy: 'git'</tspan> (default local git push/merge) or <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" fill="#1f2328">'github-api'</tspan> (GitHub Verified commits &amp; REST merges).</text>
 
 </svg>

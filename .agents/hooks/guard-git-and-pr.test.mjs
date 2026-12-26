@@ -12,6 +12,9 @@ const ISOLATED_GIT_ENV = {
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
 };
+delete ISOLATED_GIT_ENV.GIT_DIR;
+delete ISOLATED_GIT_ENV.GIT_WORK_TREE;
+delete ISOLATED_GIT_ENV.GIT_INDEX_FILE;
 
 function runHook(command, cwd = os.tmpdir(), { usePayloadCwdOnly = false } = {}) {
     const args = usePayloadCwdOnly ? { CommandLine: command } : { CommandLine: command, Cwd: cwd };
@@ -26,6 +29,7 @@ function runHook(command, cwd = os.tmpdir(), { usePayloadCwdOnly = false } = {})
     });
     const stdout = execFileSync("node", [HOOK_SCRIPT], {
         cwd: AGENTS_DIR,
+        env: ISOLATED_GIT_ENV,
         input,
         encoding: "utf8",
     });

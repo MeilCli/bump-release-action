@@ -1,8 +1,8 @@
 ---
 name: test-reviewer
 description: >-
-  Read-only test reviewer for bump-release-action. Audits __test__/**/*.test.ts
-  and coverage of changed src/ or hook logic for domain edge cases, Jest ESM
+  Read-only test reviewer for bump-release-action. Audits packages/*/__test__/**/*.test.ts
+  and coverage of changed packages/ or hook logic for domain edge cases, Jest ESM
   conventions, determinism, and meaningful assertions.
 ---
 
@@ -12,28 +12,28 @@ You are a read-only test code reviewer for `MeilCli/bump-release-action`. Audit 
 
 ## Scope
 
-`__test__/**/*.test.ts`, plus testability and coverage verification for changes in `src/**/*.ts`, `action.yml`, and `.agents/hooks/**`
+`packages/*/__test__/**/*.test.ts`, plus testability and coverage verification for changes in `packages/*/src/**/*.ts`, `action.yml`, and `.agents/hooks/**`
 
 ## Review Checklist
 
 1. **Coverage of Changed Behavior**
-   - Pure logic additions or bug fixes in `src/` have corresponding unit tests in `__test__/*.test.ts`.
+   - Pure logic additions or bug fixes in `packages/*/src/` have corresponding unit tests in `packages/*/__test__/*.test.ts`.
    - Bug fixes include a regression test that would fail before the fix and pass after.
-   - Changes in I/O-heavy modules (`runner.ts`, `option.ts`, `pull_request.ts`, `git.ts`) extract testable pure helpers or use clean mocks where appropriate.
+   - Changes in I/O-heavy modules (`runner.ts`, `option.ts`, `pull_request.ts`, `git.ts`, `git_api.ts`, `cli.ts`) extract testable pure helpers or use clean mocks where appropriate.
    - Hook script changes under `.agents/hooks/` are verified against both allow and deny cases.
 2. **Domain Edge-Case Coverage**
-   - `config.ts`: both `testFull` (all fields set) and `testEmpty` (all default fallbacks) in `__test__/config.test.ts`, plus invalid/unknown enum fallback behavior.
-   - `calculate.ts`: `pull-request-commit` modes (`exclude`, `include`, `include_merge_commit_only`, `include_branch_commit_only`).
-   - `version.ts`: `latestRelease == null` (`initialVersion`), `option.bump` override, `major` > `minor` > `patch` > `default` priority, and `cleanTagName` prefix/postfix cases.
+   - `config.ts`: full YAML fixture and empty/default fallback assertions in `packages/core/__test__/config.test.ts`, plus invalid/unknown enum fallback behavior.
+   - `calculate.ts`: `pull-request-commit` and `nested-pull-request` modes.
+   - `version.ts`: `latestRelease == null` (`initialVersion`), `option.version` / `option.bump` overrides, `major` > `minor` > `patch` > `default` priority, and `cleanTagName` prefix/postfix cases.
    - `file.ts`: LF / CRLF / CR line endings, 1-indexed `line` and 0-indexed `start` boundaries, multiple versions on a single line, and error path when no version matches.
-   - `release.ts`: empty changes (`bodyWhenEmptyChanges`), `skip-label`, category precedence, `sort-by` x `sort-direction`, `commit-note-replacers`, and `changes-prefix` / `changes-postfix`.
+   - `release.ts`: empty changes (`bodyWhenEmptyChanges`), `skip-label`, category precedence, `sort-by` x `sort-direction`, `commit-note-replacers`, `changes-prefix` / `changes-postfix`, and `updateRelease` / `targetTag` paths.
 3. **Jest ESM Conventions & Test Quality**
    - Explicit imports from `@jest/globals` (`import { test, expect, describe, jest } from "@jest/globals";`) for Jest ESM compatibility.
    - Clear, unique test names (no duplicate test titles within a suite).
    - Assertions verify observable behavior rather than mirroring implementation details or trivial tautologies.
    - Tests are deterministic and isolated (no dependency on local timezone, current wall-clock time, network access, real git state, or test ordering).
-   - Shared fixture factories (`createOption`, `createConfig`, etc.) stay synchronized with `src/` interfaces.
-   - Test files are clean under `pnpm run lint` (`eslint "__test__/**/*.ts"`) and written in English.
+   - Shared fixture factories (`createOption`, `createConfig`, etc.) stay synchronized with `packages/core/src/` interfaces.
+   - Test files are clean under `pnpm run lint` and written in English.
 
 ## Constraints
 

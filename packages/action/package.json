@@ -1,0 +1,17 @@
+{
+    "name": "@meilcli/bump-release-action",
+    "version": "1.0.5",
+    "private": true,
+    "description": "GitHub Action entrypoint for bump-release-action",
+    "type": "module",
+    "main": "./lib/main.js",
+    "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "pack": "tsdown"
+    },
+    "license": "MIT",
+    "dependencies": {
+        "@actions/core": "3.0.1",
+        "@meilcli/bump-release-core": "workspace:*"
+    }
+}

@@ -1,87 +1,97 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 314" width="940" height="314" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 350" width="940" height="350" role="img" aria-labelledby="title desc">
   <title id="title">Semantic version bump calculation flow</title>
-  <desc id="desc">Decision flow showing initial release fallback, tag cleaning, label and commit priority order, and manual bump input override.</desc>
+  <desc id="desc">Decision flow showing explicit version override, initial release fallback, tag cleaning, label and commit priority order, and manual bump input override.</desc>
 
   <defs>
     <marker id="v-arrow-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 10 5 L 0 9 z" fill="#6e7681"/>
     </marker>
+    <marker id="v-arrow-blue-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#58a6ff"/>
+    </marker>
+    <marker id="v-arrow-amber-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#d29922"/>
+    </marker>
   </defs>
 
-  <rect x="1" y="1" width="938" height="312" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.2"/>
+  <rect x="1" y="1" width="938" height="348" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.2"/>
   <text x="26" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="0.4" fill="#7d8590">VERSION BUMP RESOLUTION FLOW</text>
 
+  <!-- Highest-Priority Override: explicit version input -->
+  <rect x="26" y="42" width="690" height="44" rx="10" fill="#13233a" stroke="#58a6ff" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="42" y="61" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#79c0ff">Highest-Priority Override: <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace">inputs.version</tspan> / <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace">--release-version</tspan></text>
+  <text x="42" y="77" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Explicit SemVer bypasses Initial Release, automatic bump rules, and inputs.bump</text>
+  <path d="M 716 64 L 839 64 L 839 98" fill="none" stroke="#58a6ff" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#v-arrow-blue-dark)"/>
+
   <!-- Node 1: Latest Release Check -->
-  <rect x="26" y="64" width="166" height="68" rx="10" fill="#0d1117" stroke="#58a6ff" stroke-width="1.5"/>
-  <text x="109" y="92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#e6edf3">Latest Release</text>
-  <text x="109" y="111" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">exists on GitHub?</text>
+  <rect x="26" y="114" width="166" height="68" rx="10" fill="#0d1117" stroke="#58a6ff" stroke-width="1.5"/>
+  <text x="109" y="142" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#e6edf3">Latest Release</text>
+  <text x="109" y="161" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">exists on GitHub?</text>
 
   <!-- Branch: No -> Initial Version -->
-  <path d="M 109 132 L 109 214" fill="none" stroke="#6e7681" stroke-width="1.8" marker-end="url(#v-arrow-dark)"/>
-  
+  <path d="M 109 182 L 109 256" fill="none" stroke="#6e7681" stroke-width="1.8" marker-end="url(#v-arrow-dark)"/>
   <g>
-    <rect x="79" y="158" width="60" height="22" rx="11" fill="#21262d" stroke="#30363d" stroke-width="1"/>
-    <text x="109" y="172.85" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#8b949e">No</text>
+    <rect x="79" y="204" width="60" height="22" rx="11" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+    <text x="109" y="218.85" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#8b949e">No</text>
   </g>
-  <rect x="26" y="218" width="218" height="72" rx="10" fill="#231a34" stroke="#bc8cff" stroke-width="1.5"/>
-  <text x="135" y="244" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#d2a8ff">Initial Release</text>
-  <text x="135" y="263" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#e6edf3">release.initial-version</text>
-  <text x="135" y="280" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#8b949e">Default: 1.0.0 (no bump applied)</text>
+  <rect x="26" y="260" width="218" height="72" rx="10" fill="#231a34" stroke="#bc8cff" stroke-width="1.5"/>
+  <text x="135" y="286" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#d2a8ff">Initial Release</text>
+  <text x="135" y="305" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#e6edf3">release.initial-version</text>
+  <text x="135" y="322" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#8b949e">Default: 1.0.0 (no bump applied)</text>
 
   <!-- Branch: Yes -> Clean Tag -->
-  <path d="M 192 98 L 244 98" fill="none" stroke="#6e7681" stroke-width="1.8" marker-end="url(#v-arrow-dark)"/>
-  
+  <path d="M 192 148 L 244 148" fill="none" stroke="#6e7681" stroke-width="1.8" marker-end="url(#v-arrow-dark)"/>
   <g>
-    <rect x="200" y="74" width="38" height="20" rx="10" fill="#12261e" stroke="#3fb950" stroke-width="1"/>
-    <text x="219" y="87.675" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#56d364">Yes</text>
+    <rect x="200" y="124" width="38" height="20" rx="10" fill="#12261e" stroke="#3fb950" stroke-width="1"/>
+    <text x="219" y="137.675" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#56d364">Yes</text>
   </g>
 
   <!-- Node 2: Clean Tag & Check Override -->
-  <rect x="248" y="64" width="166" height="68" rx="10" fill="#0d1117" stroke="#30363d" stroke-width="1.3"/>
-  <text x="331" y="90" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#e6edf3">Parse Current Tag</text>
-  <text x="331" y="108" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Strip tag-prefix/postfix</text>
-  <text x="331" y="123" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#7d8590">e.g. v1.2.3 → 1.2.3</text>
+  <rect x="248" y="114" width="166" height="68" rx="10" fill="#0d1117" stroke="#30363d" stroke-width="1.3"/>
+  <text x="331" y="140" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#e6edf3">Parse Current Tag</text>
+  <text x="331" y="158" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">Strip tag-prefix/postfix</text>
+  <text x="331" y="173" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#7d8590">e.g. v1.2.3 → 1.2.3</text>
 
   <!-- Arrow to Priority Evaluation -->
-  <path d="M 414 98 L 456 98" fill="none" stroke="#6e7681" stroke-width="1.8" marker-end="url(#v-arrow-dark)"/>
+  <path d="M 414 148 L 456 148" fill="none" stroke="#6e7681" stroke-width="1.8" marker-end="url(#v-arrow-dark)"/>
 
   <!-- Node 3: Priority Rules Card -->
-  <rect x="460" y="44" width="256" height="172" rx="10" fill="#0d1117" stroke="#30363d" stroke-width="1.3"/>
-  <text x="478" y="67" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#e6edf3">Determine Bump Type (Priority)</text>
+  <rect x="460" y="102" width="256" height="172" rx="10" fill="#0d1117" stroke="#30363d" stroke-width="1.3"/>
+  <text x="478" y="125" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#e6edf3">Determine Bump Type (Priority)</text>
 
   <!-- Priority rows -->
-  <rect x="476" y="78" width="224" height="28" rx="6" fill="#2c2210" stroke="#d29922" stroke-width="1"/>
-  <text x="488" y="96" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#e3b341">1. major</text>
-  <text x="556" y="96" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">bump.major labels/commits</text>
+  <rect x="476" y="136" width="224" height="28" rx="6" fill="#2c2210" stroke="#d29922" stroke-width="1"/>
+  <text x="486" y="154" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#e3b341">1. major</text>
+  <text x="548" y="154" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#8b949e">bump.major labels/commits</text>
 
-  <rect x="476" y="112" width="224" height="28" rx="6" fill="#13233a" stroke="#58a6ff" stroke-width="1"/>
-  <text x="488" y="130" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#79c0ff">2. minor</text>
-  <text x="556" y="130" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">bump.minor labels/commits</text>
+  <rect x="476" y="170" width="224" height="28" rx="6" fill="#13233a" stroke="#58a6ff" stroke-width="1"/>
+  <text x="486" y="188" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#79c0ff">2. minor</text>
+  <text x="548" y="188" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#8b949e">bump.minor labels/commits</text>
 
-  <rect x="476" y="146" width="224" height="28" rx="6" fill="#12261e" stroke="#3fb950" stroke-width="1"/>
-  <text x="488" y="164" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#56d364">3. patch</text>
-  <text x="556" y="164" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">bump.patch labels/commits</text>
+  <rect x="476" y="204" width="224" height="28" rx="6" fill="#12261e" stroke="#3fb950" stroke-width="1"/>
+  <text x="486" y="222" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#56d364">3. patch</text>
+  <text x="548" y="222" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#8b949e">bump.patch labels/commits</text>
 
-  <rect x="476" y="180" width="224" height="26" rx="6" fill="#21262d" stroke="#30363d" stroke-width="1"/>
-  <text x="488" y="197" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#e6edf3">4. fallback</text>
-  <text x="572" y="197" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#8b949e">bump.default (patch)</text>
+  <rect x="476" y="238" width="224" height="26" rx="6" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+  <text x="486" y="255" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#e6edf3">4. fallback</text>
+  <text x="568" y="255" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#8b949e">bump.default (patch)</text>
 
   <!-- Override box below Priority Rules -->
-  <rect x="460" y="232" width="256" height="58" rx="10" fill="#2c2210" stroke="#d29922" stroke-width="1.3" stroke-dasharray="4 3"/>
-  <text x="478" y="254" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#e3b341">Manual Override: inputs.bump</text>
-  <text x="478" y="274" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#8b949e">major / minor / patch overrides auto rules</text>
+  <rect x="460" y="284" width="256" height="48" rx="10" fill="#2c2210" stroke="#d29922" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="474" y="304" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#e3b341">Manual Override: inputs.bump / --bump</text>
+  <text x="474" y="321" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#8b949e">major / minor / patch overrides auto rules</text>
 
   <!-- Arrows into Final Output -->
-  <path d="M 716 126 L 758 126" fill="none" stroke="#6e7681" stroke-width="1.8" marker-end="url(#v-arrow-dark)"/>
-  <path d="M 716 261 L 838 261 L 838 196" fill="none" stroke="#d29922" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#v-arrow-dark)"/>
+  <path d="M 716 166 L 758 166" fill="none" stroke="#6e7681" stroke-width="1.8" marker-end="url(#v-arrow-dark)"/>
+  <path d="M 716 308 L 839 308 L 839 234" fill="none" stroke="#d29922" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#v-arrow-amber-dark)"/>
 
   <!-- Node 4: Output Next Version -->
-  <rect x="762" y="64" width="154" height="128" rx="10" fill="#12261e" stroke="#3fb950" stroke-width="1.5"/>
-  <text x="839" y="90" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#56d364">Next Version</text>
-  <line x1="778" y1="100" x2="900" y2="100" stroke="#3fb950" stroke-width="1" opacity="0.5"/>
-  <text x="778" y="122" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#e6edf3">major → X+1.0.0</text>
-  <text x="778" y="144" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#e6edf3">minor → X.Y+1.0</text>
-  <text x="778" y="166" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#e6edf3">patch → X.Y.Z+1</text>
+  <rect x="762" y="102" width="154" height="128" rx="10" fill="#12261e" stroke="#3fb950" stroke-width="1.5"/>
+  <text x="839" y="128" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#56d364">Next Version</text>
+  <line x1="778" y1="138" x2="900" y2="138" stroke="#3fb950" stroke-width="1" opacity="0.5"/>
+  <text x="778" y="160" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#e6edf3">major → X+1.0.0</text>
+  <text x="778" y="182" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#e6edf3">minor → X.Y+1.0</text>
+  <text x="778" y="204" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#e6edf3">patch → X.Y.Z+1</text>
 
 </svg>
