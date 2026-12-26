@@ -1,5 +1,5 @@
 import * as core from "@actions/core";
-import { Option, Version, versionList } from "@meilcli/bump-release-core";
+import { Option, ReleaseMode, releaseModeList, Version, versionList } from "@meilcli/bump-release-core";
 
 export function getOption(): Option {
     const validateOnly = getInputOrNull("validate_only") == "true";
@@ -23,6 +23,8 @@ export function getOption(): Option {
         skipGitPush: getInputOrNull("skip_git_push") == "true",
         skipVersionBranch: getInputOrNull("skip_version_branch") == "true",
         skipRelease: getInputOrNull("skip_release") == "true",
+        releaseMode: getReleaseMode("release_mode"),
+        targetTag: getInputOrNull("target_tag"),
     };
 }
 
@@ -46,4 +48,17 @@ function getVersionOrNull(key: string): Version | null {
         }
     }
     return null;
+}
+
+function getReleaseMode(key: string): ReleaseMode {
+    const value = getInputOrNull(key);
+    if (value == null) {
+        return "create";
+    }
+    for (const mode of releaseModeList) {
+        if (mode == value) {
+            return mode;
+        }
+    }
+    throw new Error(`Invalid release_mode value "${value}". Expected one of: ${releaseModeList.join(", ")}.`);
 }

@@ -50,14 +50,19 @@ inputs:
   skip_version_branch:
     description: 'If true, skips creating or updating major/minor version branches'
   skip_release:
-    description: 'If true, skips creating the GitHub Release'
+    description: 'If true, skips creating or updating the GitHub Release'
+  release_mode:
+    description: 'Release publishing mode: create (default), update (update existing draft or target_tag), or upsert (update if found, else create)'
+    default: 'create'
+  target_tag:
+    description: 'Specific existing release tag to update or regenerate release notes for (requires release_mode update or upsert)'
 outputs:
   current_version:
     description: 'Resolved current Semantic Version before bumping'
   next_version:
     description: 'Calculated next Semantic Version for the release'
   release:
-    description: 'JSON response returned by the GitHub createRelease API (empty string on dry_run, validate_only, or skip_release)'
+    description: 'JSON response returned by the GitHub createRelease/updateRelease API (empty string on dry_run, validate_only, or skip_release)'
 runs:
   using: 'node24'
   main: 'dist/index.js'

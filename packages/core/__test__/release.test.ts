@@ -2,8 +2,16 @@ import { describe, expect, jest, test } from "@jest/globals";
 import type { GitHubClient } from "../src/github.js";
 import type { Config, ConfigCategory, ConfigReleaseCommitNoteReplacer } from "../src/config.js";
 import type { Logger } from "../src/logger.js";
-import { createRelease, createReleaseBody, getLatestRelease } from "../src/release.js";
-import type { ReleaseSortBy, ReleaseSortDirection } from "../src/release.js";
+import {
+    createRelease,
+    createReleaseBody,
+    getLatestDraftRelease,
+    getLatestRelease,
+    getPreviousRelease,
+    getReleaseByTag,
+    updateRelease,
+} from "../src/release.js";
+import type { ExistingRelease, ReleaseSortBy, ReleaseSortDirection } from "../src/release.js";
 import { createCommitChange, createConfig, createOption, createPullRequestChange } from "./helpers/fixtures.js";
 
 function createMockLogger(): { logger: Logger; mockInfo: jest.Mock<(message: string) => void> } {
@@ -76,22 +84,39 @@ function createReleaseConfig(options?: {
 
 function createMockClient() {
     const getLatestReleaseMock = jest.fn<(params: unknown) => Promise<unknown>>();
+    const listReleasesMock = jest.fn<(params: unknown) => Promise<unknown>>();
+    const getReleaseByTagMock = jest.fn<(params: unknown) => Promise<unknown>>();
     const createReleaseMock = jest.fn<(params: unknown) => Promise<unknown>>();
+    const updateReleaseMock = jest.fn<(params: unknown) => Promise<unknown>>();
     const getRefMock = jest.fn<(params: unknown) => Promise<unknown>>();
+    const getTagMock = jest.fn<(params: unknown) => Promise<unknown>>();
 
     const client = {
         rest: {
             repos: {
                 getLatestRelease: getLatestReleaseMock,
+                listReleases: listReleasesMock,
+                getReleaseByTag: getReleaseByTagMock,
                 createRelease: createReleaseMock,
+                updateRelease: updateReleaseMock,
             },
             git: {
                 getRef: getRefMock,
+                getTag: getTagMock,
             },
         },
     } as unknown as GitHubClient;
 
-    return { client, getLatestReleaseMock, createReleaseMock, getRefMock };
+    return {
+        client,
+        getLatestReleaseMock,
+        listReleasesMock,
+        getReleaseByTagMock,
+        createReleaseMock,
+        updateReleaseMock,
+        getRefMock,
+        getTagMock,
+    };
 }
 
 describe("createReleaseBody", () => {
@@ -502,6 +527,308 @@ describe("createRelease", () => {
             expect.objectContaining({
                 target_commitish: "deadbeef1234",
             }),
+        );
+    });
+});
+
+describe("getLatestDraftRelease", () => {
+    test("returns the first draft release across pages", async () => {
+        const { client, listReleasesMock } = createMockClient();
+        const page1 = Array.from({ length: 50 }, (_, idx) => ({
+            id: idx + 1,
+            tag_name: `v1.0.${idx}`,
+            draft: false,
+            prerelease: false,
+        }));
+        listReleasesMock.mockResolvedValueOnce({ status: 200, data: page1 }).mockResolvedValueOnce({
+            status: 200,
+            data: [
+                { id: 101, tag_name: "v1.1.0", draft: true, prerelease: true },
+                { id: 102, tag_name: "v1.0.99", draft: true, prerelease: false },
+            ],
+        });
+
+        const result = await getLatestDraftRelease(client, createOption({ repository: "owner/repo" }));
+
+        expect(listReleasesMock).toHaveBeenNthCalledWith(1, { owner: "owner", repo: "repo", per_page: 50, page: 1 });
+        expect(listReleasesMock).toHaveBeenNthCalledWith(2, { owner: "owner", repo: "repo", per_page: 50, page: 2 });
+        expect(result).toEqual({
+            id: 101,
+            tagName: "v1.1.0",
+            commitSha: "",
+            draft: true,
+            prerelease: true,
+        });
+    });
+
+    test("returns null when no draft release exists or API returns status >= 400", async () => {
+        const { client, listReleasesMock } = createMockClient();
+        listReleasesMock.mockResolvedValueOnce({
+            status: 200,
+            data: [{ id: 1, tag_name: "v1.0.0", draft: false, prerelease: false }],
+        });
+        expect(await getLatestDraftRelease(client, createOption())).toBeNull();
+
+        listReleasesMock.mockResolvedValueOnce({ status: 500, data: [] });
+        expect(await getLatestDraftRelease(client, createOption())).toBeNull();
+    });
+});
+
+describe("getReleaseByTag", () => {
+    test("returns published release with tag commit SHA (including dereferencing annotated tags) when getReleaseByTag succeeds", async () => {
+        const { client, getReleaseByTagMock, getRefMock, getTagMock, listReleasesMock } = createMockClient();
+        getReleaseByTagMock.mockResolvedValueOnce({
+            status: 200,
+            data: { id: 12, tag_name: "v1.2.3", draft: false, prerelease: true },
+        });
+        getRefMock.mockResolvedValueOnce({
+            status: 200,
+            data: { object: { sha: "tag-obj-sha", type: "tag" } },
+        });
+        getTagMock.mockResolvedValueOnce({
+            status: 200,
+            data: { object: { sha: "commit-sha-123", type: "commit" } },
+        });
+
+        const result = await getReleaseByTag(client, createOption({ repository: "owner/repo" }), "v1.2.3");
+
+        expect(getReleaseByTagMock).toHaveBeenCalledWith({ owner: "owner", repo: "repo", tag: "v1.2.3" });
+        expect(getRefMock).toHaveBeenCalledWith({ owner: "owner", repo: "repo", ref: "tags/v1.2.3" });
+        expect(getTagMock).toHaveBeenCalledWith({ owner: "owner", repo: "repo", tag_sha: "tag-obj-sha" });
+        expect(result).toEqual({
+            id: 12,
+            tagName: "v1.2.3",
+            commitSha: "commit-sha-123",
+            draft: false,
+            prerelease: true,
+        });
+        expect(listReleasesMock).not.toHaveBeenCalled();
+    });
+
+    test("falls back to listReleases to find draft release when getReleaseByTag throws 404", async () => {
+        const { client, getReleaseByTagMock, listReleasesMock } = createMockClient();
+        const notFound = Object.assign(new Error("Not Found"), { status: 404 });
+        getReleaseByTagMock.mockRejectedValueOnce(notFound);
+        listReleasesMock.mockResolvedValueOnce({
+            status: 200,
+            data: [
+                { id: 1, tag_name: "v1.0.0", draft: false, prerelease: false },
+                { id: 2, tag_name: "v2.0.0", draft: true, prerelease: false },
+            ],
+        });
+
+        const result = await getReleaseByTag(client, createOption({ repository: "owner/repo" }), "v2.0.0");
+
+        expect(result).toEqual({
+            id: 2,
+            tagName: "v2.0.0",
+            commitSha: "",
+            draft: true,
+            prerelease: false,
+        });
+    });
+
+    test("returns null when tag does not exist in published or draft releases and rethrows non-404 errors", async () => {
+        const { client, getReleaseByTagMock, listReleasesMock } = createMockClient();
+        getReleaseByTagMock.mockRejectedValueOnce(Object.assign(new Error("Not Found"), { status: 404 }));
+        listReleasesMock.mockResolvedValueOnce({ status: 200, data: [] });
+
+        expect(await getReleaseByTag(client, createOption(), "v9.9.9")).toBeNull();
+
+        getReleaseByTagMock.mockRejectedValueOnce(Object.assign(new Error("Forbidden"), { status: 403 }));
+        await expect(getReleaseByTag(client, createOption(), "v1.0.0")).rejects.toThrow("Forbidden");
+    });
+});
+
+describe("getPreviousRelease", () => {
+    test("finds the closest ancestor published release, skips prereleases for stable targets, and handles ref failures", async () => {
+        const { client, listReleasesMock, getRefMock } = createMockClient();
+        const commits = [
+            { sha: "sha-target", unixTime: 400, message: "v2.0.0" },
+            { sha: "sha-rc", unixTime: 350, message: "v2.0.0-rc.1" },
+            { sha: "sha-mid", unixTime: 300, message: "feat" },
+            { sha: "sha-prev", unixTime: 200, message: "v1.1.0" },
+            { sha: "sha-older", unixTime: 100, message: "v1.0.0" },
+        ];
+        const releases = [
+            { id: 6, tag_name: "v3.0.0", draft: true, prerelease: false },
+            { id: 5, tag_name: "v2.0.0", draft: false, prerelease: false },
+            { id: 4, tag_name: "v2.0.0-rc.1", draft: false, prerelease: true },
+            { id: 3, tag_name: "v1.2.0-broken", draft: false, prerelease: false },
+            { id: 2, tag_name: "v1.0.0", draft: false, prerelease: false },
+            { id: 1, tag_name: "v1.1.0", draft: false, prerelease: false },
+        ];
+        const tagShas: Record<string, string> = {
+            "tags/v2.0.0-rc.1": "sha-rc",
+            "tags/v1.1.0": "sha-prev",
+            "tags/v1.0.0": "sha-older",
+        };
+        getRefMock.mockImplementation(async (params) => {
+            const ref = (params as { ref: string }).ref;
+            if (ref in tagShas) {
+                return { status: 200, data: { object: { sha: tagShas[ref], type: "commit" } } };
+            }
+            throw new Error("Ref missing");
+        });
+
+        listReleasesMock.mockResolvedValueOnce({ status: 200, data: releases });
+        expect(
+            await getPreviousRelease(client, createOption({ repository: "owner/repo" }), "v2.0.0", commits, 0, false),
+        ).toEqual({ tagName: "v1.1.0", commitSha: "sha-prev" });
+
+        listReleasesMock.mockResolvedValueOnce({ status: 200, data: releases });
+        expect(
+            await getPreviousRelease(client, createOption({ repository: "owner/repo" }), "v2.0.0", commits, 0, true),
+        ).toEqual({ tagName: "v2.0.0-rc.1", commitSha: "sha-rc" });
+    });
+
+    test("returns null when no earlier published release exists in git log", async () => {
+        const { client, listReleasesMock, getRefMock } = createMockClient();
+        const commits = [{ sha: "sha-target", unixTime: 100, message: "v1.0.0" }];
+        listReleasesMock.mockResolvedValueOnce({
+            status: 200,
+            data: [{ id: 1, tag_name: "v1.0.0", draft: false, prerelease: false }],
+        });
+
+        expect(await getPreviousRelease(client, createOption(), "v1.0.0", commits, 0)).toBeNull();
+        expect(getRefMock).not.toHaveBeenCalled();
+    });
+});
+
+describe("updateRelease", () => {
+    const draftRelease: ExistingRelease = {
+        id: 55,
+        tagName: "v1.0.0",
+        commitSha: "",
+        draft: true,
+        prerelease: false,
+    };
+    const publishedPrerelease: ExistingRelease = {
+        id: 77,
+        tagName: "v1.2.0-beta.1",
+        commitSha: "abc123",
+        draft: false,
+        prerelease: true,
+    };
+
+    test("logs dry-run details and skips API call when dryRun is true (for both draft and published releases)", async () => {
+        const { client, updateReleaseMock } = createMockClient();
+        const { logger, mockInfo } = createMockLogger();
+
+        const result = await updateRelease(
+            client,
+            createOption({ dryRun: true, draft: true, preRelease: false }),
+            createConfig({ release: { titlePrefix: "Release ", tagPrefix: "v", bodyWhenEmptyChanges: "No changes" } }),
+            draftRelease,
+            "1.1.0",
+            [],
+            logger,
+        );
+
+        expect(result).toBe("");
+        expect(updateReleaseMock).not.toHaveBeenCalled();
+        expect(mockInfo).toHaveBeenCalledWith("--- Dry Run Update Release ---");
+        expect(mockInfo).toHaveBeenCalledWith("releaseId: 55");
+        expect(mockInfo).toHaveBeenCalledWith("draft: true");
+        expect(mockInfo).toHaveBeenCalledWith("preRelease: false");
+        expect(mockInfo).toHaveBeenCalledWith("title: Release 1.1.0");
+        expect(mockInfo).toHaveBeenCalledWith("tag: v1.1.0");
+
+        mockInfo.mockClear();
+        await updateRelease(
+            client,
+            createOption({ dryRun: true, draft: false, preRelease: false }),
+            createConfig({ release: { tagPrefix: "v", bodyWhenEmptyChanges: "No changes" } }),
+            publishedPrerelease,
+            "1.2.0-beta.1",
+            [],
+            logger,
+        );
+        expect(mockInfo).toHaveBeenCalledWith("draft: false");
+        expect(mockInfo).toHaveBeenCalledWith("preRelease: true");
+    });
+
+    test("updates a draft release with new tag, target_commitish, and explicit draft/prerelease flags", async () => {
+        const { client, updateReleaseMock } = createMockClient();
+        updateReleaseMock.mockResolvedValueOnce({ status: 200, data: { id: 55, tag_name: "v2.0.0" } });
+
+        const result = await updateRelease(
+            client,
+            createOption({ repository: "owner/repo", draft: false, preRelease: true }),
+            createConfig({ release: { tagPrefix: "v", bodyWhenEmptyChanges: "No changes" } }),
+            draftRelease,
+            "2.0.0",
+            [],
+            undefined,
+            "master",
+        );
+
+        expect(updateReleaseMock).toHaveBeenCalledWith({
+            owner: "owner",
+            repo: "repo",
+            release_id: 55,
+            name: "2.0.0",
+            body: "No changes",
+            tag_name: "v2.0.0",
+            target_commitish: "master",
+            draft: false,
+            prerelease: true,
+        });
+        expect(result).toBe(JSON.stringify({ id: 55, tag_name: "v2.0.0" }));
+    });
+
+    test("preserves published release draft/prerelease flags by default and allows explicitly enabling them", async () => {
+        const { client, updateReleaseMock } = createMockClient();
+        updateReleaseMock.mockResolvedValue({ status: 200, data: { id: 77 } });
+
+        await updateRelease(
+            client,
+            createOption({ repository: "owner/repo", draft: false, preRelease: false }),
+            createConfig({ release: { tagPrefix: "v", bodyWhenEmptyChanges: "Empty" } }),
+            publishedPrerelease,
+            "1.2.0-beta.1",
+            [],
+            undefined,
+            undefined,
+            "legacy-1.2.0-beta.1",
+        );
+
+        expect(updateReleaseMock).toHaveBeenLastCalledWith({
+            owner: "owner",
+            repo: "repo",
+            release_id: 77,
+            name: "1.2.0-beta.1",
+            body: "Empty",
+            tag_name: "legacy-1.2.0-beta.1",
+        });
+
+        await updateRelease(
+            client,
+            createOption({ repository: "owner/repo", draft: true, preRelease: true }),
+            createConfig({ release: { tagPrefix: "v", bodyWhenEmptyChanges: "Empty" } }),
+            publishedPrerelease,
+            "1.2.0-beta.1",
+            [],
+        );
+
+        expect(updateReleaseMock).toHaveBeenLastCalledWith({
+            owner: "owner",
+            repo: "repo",
+            release_id: 77,
+            name: "1.2.0-beta.1",
+            body: "Empty",
+            tag_name: "v1.2.0-beta.1",
+            draft: true,
+            prerelease: true,
+        });
+    });
+
+    test("throws when GitHub API returns status >= 400", async () => {
+        const { client, updateReleaseMock } = createMockClient();
+        updateReleaseMock.mockResolvedValueOnce({ status: 422, data: {} });
+
+        await expect(updateRelease(client, createOption(), createConfig(), draftRelease, "1.1.0", [])).rejects.toThrow(
+            "cannot update release",
         );
     });
 });

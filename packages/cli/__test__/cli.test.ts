@@ -24,6 +24,7 @@ jest.unstable_mockModule("@meilcli/bump-release-core", () => ({
     formatValidationResult: mockFormatValidationResult,
     execGit: mockExecGit,
     versionList: ["major", "minor", "patch"],
+    releaseModeList: ["create", "update", "upsert"],
 }));
 
 const { CLI_VERSION, runCli } = await import("../src/cli.js");
@@ -252,6 +253,28 @@ describe("runCli", () => {
                 skipGitPush: false,
                 skipVersionBranch: false,
                 skipRelease: true,
+            }),
+            expect.anything(),
+        );
+    });
+
+    test("forwards --release-mode and --target-tag and skips git config when --target-tag is set", async () => {
+        const env = { GITHUB_REPOSITORY: "MeilCli/demo", GITHUB_TOKEN: "ghp_test" };
+        mockExecuteRelease.mockResolvedValueOnce({
+            currentVersion: "1.0.0",
+            nextVersion: "1.1.0",
+            release: '{"id":7}',
+        });
+
+        const { io } = createCaptureIo(env);
+        const code = await runCli(["run", "--release-mode", "update", "--target-tag", "v1.1.0"], io);
+
+        expect(code).toBe(0);
+        expect(mockExecGit).not.toHaveBeenCalled();
+        expect(mockExecuteRelease).toHaveBeenCalledWith(
+            expect.objectContaining({
+                releaseMode: "update",
+                targetTag: "v1.1.0",
             }),
             expect.anything(),
         );

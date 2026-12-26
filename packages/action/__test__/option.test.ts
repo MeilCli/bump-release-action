@@ -51,6 +51,8 @@ describe("getOption", () => {
             skipGitPush: false,
             skipVersionBranch: false,
             skipRelease: false,
+            releaseMode: "create",
+            targetTag: null,
         });
     });
 
@@ -62,7 +64,7 @@ describe("getOption", () => {
         expect(getOption().baseURL).toBe("github.com");
     });
 
-    test("parses validate_only, expected_version, skip_branch_check, version, and skip_* inputs", () => {
+    test("parses validate_only, expected_version, skip_branch_check, version, skip_*, release_mode, and target_tag inputs", () => {
         process.env.INPUT_VALIDATE_ONLY = "true";
         process.env.INPUT_EXPECTED_VERSION = "1.2.3";
         process.env.INPUT_SKIP_BRANCH_CHECK = "true";
@@ -71,6 +73,8 @@ describe("getOption", () => {
         process.env.INPUT_SKIP_GIT_PUSH = "true";
         process.env.INPUT_SKIP_VERSION_BRANCH = "true";
         process.env.INPUT_SKIP_RELEASE = "true";
+        process.env.INPUT_RELEASE_MODE = "upsert";
+        process.env.INPUT_TARGET_TAG = "v1.2.3";
 
         const option = getOption();
         expect(option.validateOnly).toBe(true);
@@ -81,11 +85,32 @@ describe("getOption", () => {
         expect(option.skipGitPush).toBe(true);
         expect(option.skipVersionBranch).toBe(true);
         expect(option.skipRelease).toBe(true);
+        expect(option.releaseMode).toBe("upsert");
+        expect(option.targetTag).toBe("v1.2.3");
 
         process.env.INPUT_EXPECTED_VERSION = "";
         process.env.INPUT_VERSION = "";
+        process.env.INPUT_TARGET_TAG = "";
         expect(getOption().expectedVersion).toBeNull();
         expect(getOption().version).toBeNull();
+        expect(getOption().targetTag).toBeNull();
+    });
+
+    test.each([
+        ["create", "create"],
+        ["update", "update"],
+        ["upsert", "upsert"],
+        ["", "create"],
+    ] as const)("parses release_mode input '%s' as '%s'", (input, expected) => {
+        process.env.INPUT_RELEASE_MODE = input;
+        expect(getOption().releaseMode).toBe(expected);
+    });
+
+    test.each(["invalid", "UPDATE", "upate"])("throws when release_mode input '%s' is invalid", (input) => {
+        process.env.INPUT_RELEASE_MODE = input;
+        expect(() => getOption()).toThrow(
+            `Invalid release_mode value "${input}". Expected one of: create, update, upsert.`,
+        );
     });
 
     test("does not require repository, github_token, commit_user, or commit_email when validate_only is true", () => {
