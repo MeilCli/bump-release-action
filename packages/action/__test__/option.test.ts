@@ -53,6 +53,7 @@ describe("getOption", () => {
             skipRelease: false,
             releaseMode: "create",
             targetTag: null,
+            baseBranch: null,
         });
     });
 
@@ -64,7 +65,7 @@ describe("getOption", () => {
         expect(getOption().baseURL).toBe("github.com");
     });
 
-    test("parses validate_only, expected_version, skip_branch_check, version, skip_*, release_mode, and target_tag inputs", () => {
+    test("parses validate_only, expected_version, skip_branch_check, version, skip_*, release_mode, target_tag, and base_branch inputs", () => {
         process.env.INPUT_VALIDATE_ONLY = "true";
         process.env.INPUT_EXPECTED_VERSION = "1.2.3";
         process.env.INPUT_SKIP_BRANCH_CHECK = "true";
@@ -75,6 +76,7 @@ describe("getOption", () => {
         process.env.INPUT_SKIP_RELEASE = "true";
         process.env.INPUT_RELEASE_MODE = "upsert";
         process.env.INPUT_TARGET_TAG = "v1.2.3";
+        process.env.INPUT_BASE_BRANCH = "epic/v2";
 
         const option = getOption();
         expect(option.validateOnly).toBe(true);
@@ -87,13 +89,16 @@ describe("getOption", () => {
         expect(option.skipRelease).toBe(true);
         expect(option.releaseMode).toBe("upsert");
         expect(option.targetTag).toBe("v1.2.3");
+        expect(option.baseBranch).toBe("epic/v2");
 
         process.env.INPUT_EXPECTED_VERSION = "";
         process.env.INPUT_VERSION = "";
         process.env.INPUT_TARGET_TAG = "";
+        process.env.INPUT_BASE_BRANCH = "";
         expect(getOption().expectedVersion).toBeNull();
         expect(getOption().version).toBeNull();
         expect(getOption().targetTag).toBeNull();
+        expect(getOption().baseBranch).toBeNull();
     });
 
     test.each([

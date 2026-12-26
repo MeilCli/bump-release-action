@@ -53,7 +53,13 @@ const mockUpdateRelease =
     >();
 const mockListPullRequests =
     jest.fn<
-        (client: unknown, option: Option, config: Config, commits: Commit[]) => Promise<[Commit, PullRequest | null][]>
+        (
+            client: unknown,
+            option: Option,
+            config: Config,
+            commits: Commit[],
+            sinceUnixTime?: number,
+        ) => Promise<[Commit, PullRequest | null][]>
     >();
 const mockCalculateChanges = jest.fn<(config: Config, pairs: [Commit, PullRequest | null][]) => Changes[]>();
 const mockCalculateCurrentVersion = jest.fn<(config: Config, release: Release | null) => string>();
@@ -852,6 +858,25 @@ describe("executeRelease", () => {
             executeRelease(makeOption({ releaseMode: "update", targetTag: "v0.9.0" }), { logger }),
         ).rejects.toThrow("commit(not-in-history) for tag(v0.9.0) was not found in git history");
     });
+
+    test("enforces and propagates runtime option.baseBranch override in executeRelease", async () => {
+        mockEchoCurrentBranch.mockResolvedValueOnce("master");
+        await expect(executeRelease(makeOption({ baseBranch: "epic/v2", dryRun: true }), { logger })).rejects.toThrow(
+            "current branch(master) is not base branch(epic/v2)",
+        );
+
+        mockEchoCurrentBranch.mockResolvedValueOnce("epic/v2");
+        const result = await executeRelease(makeOption({ baseBranch: "epic/v2", dryRun: true }), { logger });
+        expect(mockCreateRelease).toHaveBeenLastCalledWith(
+            fakeClient,
+            expect.anything(),
+            expect.objectContaining({ branch: expect.objectContaining({ baseBranch: "epic/v2" }) }),
+            "1.1.0",
+            sampleChanges,
+            logger,
+        );
+        expect(result.nextVersion).toBe("1.1.0");
+    });
 });
 
 describe("calculateVersionSummary", () => {
@@ -958,5 +983,39 @@ describe("calculateVersionSummary", () => {
 
         await calculateVersionSummary(makeOption());
         expect(mockCreateGitHubClient).toHaveBeenCalledWith("test-token", "github.com");
+    });
+
+    test("applies runtime option.baseBranch override without mutating config, forwards sinceUnixTime when nested mode is enabled, and rejects unsafe branch names", async () => {
+        const originalConfig = makeConfig("master");
+        originalConfig.release.nestedPullRequest = { mode: "replace", labels: [], branches: [], maxDepth: 1 };
+        mockGetConfigFromFile.mockReturnValue(originalConfig);
+
+        const summary = await calculateVersionSummary(makeOption({ baseBranch: "  epic/v2  " }), { logger });
+
+        expect(summary.config.branch.baseBranch).toBe("epic/v2");
+        expect(originalConfig.branch.baseBranch).toBe("master");
+        expect(mockListCommits).toHaveBeenCalledWith(
+            expect.objectContaining({ branch: expect.objectContaining({ baseBranch: "epic/v2" }) }),
+            logger,
+        );
+        expect(mockListPullRequests).toHaveBeenCalledWith(
+            fakeClient,
+            expect.anything(),
+            expect.objectContaining({ branch: expect.objectContaining({ baseBranch: "epic/v2" }) }),
+            [commitNew],
+            commitRelease.unixTime,
+        );
+
+        // Whitespace-only baseBranch falls back to config.branch.baseBranch
+        const fallbackSummary = await calculateVersionSummary(makeOption({ baseBranch: "   " }), { logger });
+        expect(fallbackSummary.config.branch.baseBranch).toBe("master");
+
+        // Unsafe git flag or whitespace-containing baseBranch is rejected
+        await expect(calculateVersionSummary(makeOption({ baseBranch: "--all" }), { logger })).rejects.toThrow(
+            "invalid baseBranch: --all",
+        );
+        await expect(calculateVersionSummary(makeOption({ baseBranch: "epic branch" }), { logger })).rejects.toThrow(
+            "invalid baseBranch: epic branch",
+        );
     });
 });

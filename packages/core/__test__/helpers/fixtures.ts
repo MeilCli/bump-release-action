@@ -66,6 +66,12 @@ export function createConfig(overrides: ConfigOverrides = {}): Config {
             sortDirection: defaultSortDirection,
             commitNoteReplacers: [],
             pullRequestCommit: "exclude",
+            nestedPullRequest: {
+                mode: "exclude",
+                labels: [],
+                branches: [],
+                maxDepth: 1,
+            },
             ...overrides.release,
         },
         branch: {

@@ -258,7 +258,7 @@ describe("runCli", () => {
         );
     });
 
-    test("forwards --release-mode and --target-tag and skips git config when --target-tag is set", async () => {
+    test("forwards --release-mode, --target-tag, and --base-branch and skips git config when --target-tag is set", async () => {
         const env = { GITHUB_REPOSITORY: "MeilCli/demo", GITHUB_TOKEN: "ghp_test" };
         mockExecuteRelease.mockResolvedValueOnce({
             currentVersion: "1.0.0",
@@ -267,7 +267,10 @@ describe("runCli", () => {
         });
 
         const { io } = createCaptureIo(env);
-        const code = await runCli(["run", "--release-mode", "update", "--target-tag", "v1.1.0"], io);
+        const code = await runCli(
+            ["run", "--release-mode", "update", "--target-tag", "v1.1.0", "--base-branch", "epic/v2"],
+            io,
+        );
 
         expect(code).toBe(0);
         expect(mockExecGit).not.toHaveBeenCalled();
@@ -275,6 +278,7 @@ describe("runCli", () => {
             expect.objectContaining({
                 releaseMode: "update",
                 targetTag: "v1.1.0",
+                baseBranch: "epic/v2",
             }),
             expect.anything(),
         );
@@ -291,7 +295,12 @@ describe("runCli", () => {
         });
 
         const textCapture = createCaptureIo(env);
-        expect(await runCli(["version", "--bump", "minor", "--skip-branch-check"], textCapture.io)).toBe(0);
+        expect(
+            await runCli(
+                ["version", "--bump", "minor", "--skip-branch-check", "--base-branch", "epic/v2"],
+                textCapture.io,
+            ),
+        ).toBe(0);
         expect(textCapture.stdoutLines).toEqual(["current version: 2.0.0", "next version: 2.1.0"]);
         expect(textCapture.stderrLines).toEqual([]);
         expect(mockCalculateVersionSummary).toHaveBeenCalledWith(
@@ -301,6 +310,7 @@ describe("runCli", () => {
                 version: null,
                 dryRun: true,
                 skipBranchCheck: true,
+                baseBranch: "epic/v2",
             }),
         );
         expect(mockExecuteRelease).not.toHaveBeenCalled();
@@ -311,6 +321,7 @@ describe("runCli", () => {
         expect(mockCalculateVersionSummary).toHaveBeenLastCalledWith(
             expect.objectContaining({
                 version: "4.0.0",
+                baseBranch: null,
             }),
         );
         expect(jsonCapture.stdoutLines).toEqual([JSON.stringify({ currentVersion: "2.0.0", nextVersion: "2.1.0" })]);

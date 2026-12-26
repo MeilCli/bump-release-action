@@ -10,6 +10,7 @@ export interface ParsedCliArgs {
     repository?: string;
     token?: string;
     baseURL?: string;
+    baseBranch?: string;
     commitUser?: string;
     commitEmail?: string;
     bump: Version | null;
@@ -40,6 +41,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
             repo: { type: "string", short: "r" },
             token: { type: "string", short: "t" },
             "base-url": { type: "string" },
+            "base-branch": { type: "string" },
             "commit-user": { type: "string" },
             "commit-email": { type: "string" },
             bump: { type: "string" },
@@ -139,6 +141,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
         repository: values.repo,
         token: values.token,
         baseURL: values["base-url"],
+        baseBranch: values["base-branch"],
         commitUser: values["commit-user"],
         commitEmail: values["commit-email"],
         bump,
@@ -174,6 +177,7 @@ export function formatHelpText(): string {
         "  -r, --repo <owner/repo>        Target repository (defaults to GITHUB_REPOSITORY or git origin)",
         "  -t, --token <token>            GitHub token (defaults to GITHUB_TOKEN or GH_TOKEN)",
         "      --base-url <host>          GitHub hostname (default: github.com or git origin host)",
+        "      --base-branch <branch>     Override branch.base-branch from bump.yml at runtime",
         "      --commit-user <name>       Git commit author name",
         "      --commit-email <email>     Git commit author email",
         "      --bump <level>             Manual bump override: major, minor, or patch",
