@@ -6,10 +6,10 @@
     "type": "module",
     "scripts": {
         "build": "pnpm -r run build",
-        "pack": "pnpm --filter @meilcli/bump-release-action run pack",
+        "pack": "pnpm --filter @meilcli/bump-release-core run build && pnpm --filter @meilcli/bump-release-action run pack",
         "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest",
-        "lint": "eslint \"packages/*/src/**/*.ts\" \"packages/*/__test__/**/*.ts\"",
-        "lint:report": "eslint --output-file eslint_report.json --format json \"packages/*/src/**/*.ts\" \"packages/*/__test__/**/*.ts\"",
+        "lint": "eslint \"packages/*/src/**/*.ts\" \"packages/*/__test__/**/*.ts\" \"packages/*/tsdown.config.ts\"",
+        "lint:report": "eslint --output-file eslint_report.json --format json \"packages/*/src/**/*.ts\" \"packages/*/__test__/**/*.ts\" \"packages/*/tsdown.config.ts\"",
         "test:hooks": "node --test .agents/hooks/*.test.mjs",
         "check": "pnpm run build && pnpm run lint && pnpm run test && pnpm run test:hooks"
     },
@@ -24,7 +24,6 @@
         "@types/node": "25.9.13",
         "@typescript-eslint/eslint-plugin": "8.75.0",
         "@typescript-eslint/parser": "8.76.0",
-        "@vercel/ncc": "0.45.1",
         "cross-env": "10.1.0",
         "eslint": "10.17.0",
         "eslint-config-prettier": "10.2.0",
@@ -35,6 +34,7 @@
         "jest-mock": "30.5.2",
         "prettier": "3.10.3",
         "ts-jest": "29.4.15",
+        "tsdown": "0.23.11",
         "typescript": "6.0.3"
     },
     "jest": {
