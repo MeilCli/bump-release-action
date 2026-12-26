@@ -34,6 +34,19 @@ const mockCalculateNextVersion =
 const mockEchoCurrentBranch = jest.fn<() => Promise<string>>();
 const mockPushBaseBranch = jest.fn<(option: Option, config: Config, version: string) => Promise<void>>();
 const mockPushVersionBranch = jest.fn<(option: Option, config: Config, version: string) => Promise<void>>();
+const mockPushBaseBranchViaGitHubApi =
+    jest.fn<
+        (
+            client: unknown,
+            option: Option,
+            config: Config,
+            version: string,
+            expectedHeadOid?: string,
+            baseDir?: string,
+        ) => Promise<string | undefined>
+    >();
+const mockPushVersionBranchViaGitHubApi =
+    jest.fn<(client: unknown, option: Option, config: Config, version: string, baseSha?: string) => Promise<void>>();
 const mockReplaceVersions = jest.fn<(option: Option, config: Config, version: string, logger?: Logger) => boolean>();
 const mockValidateConfigAndFiles =
     jest.fn<
@@ -80,6 +93,11 @@ jest.unstable_mockModule("../src/git.js", () => ({
     pushVersionBranch: mockPushVersionBranch,
 }));
 
+jest.unstable_mockModule("../src/git_api.js", () => ({
+    pushBaseBranchViaGitHubApi: mockPushBaseBranchViaGitHubApi,
+    pushVersionBranchViaGitHubApi: mockPushVersionBranchViaGitHubApi,
+}));
+
 jest.unstable_mockModule("../src/file.js", () => ({
     replaceVersions: mockReplaceVersions,
 }));
@@ -107,7 +125,7 @@ function makeOption(overrides: Partial<Option> = {}): Option {
     };
 }
 
-function makeConfig(baseBranch = "master"): Config {
+function makeConfig(baseBranch = "master", commitStrategy: "git" | "github-api" = "git"): Config {
     return {
         release: {
             titlePrefix: undefined,
@@ -130,6 +148,7 @@ function makeConfig(baseBranch = "master"): Config {
             createMinorVersionBranch: false,
             bumpVersionCommitPrefix: undefined,
             bumpVersionCommitPostfix: undefined,
+            commitStrategy,
         },
         categories: [],
         bump: {
@@ -165,6 +184,8 @@ describe("executeRelease", () => {
         mockReplaceVersions.mockReset().mockReturnValue(true);
         mockPushBaseBranch.mockReset().mockResolvedValue(undefined);
         mockPushVersionBranch.mockReset().mockResolvedValue(undefined);
+        mockPushBaseBranchViaGitHubApi.mockReset().mockResolvedValue("verified-sha");
+        mockPushVersionBranchViaGitHubApi.mockReset().mockResolvedValue(undefined);
         mockCreateRelease.mockReset().mockResolvedValue('{"id":1}');
         mockValidateConfigAndFiles.mockReset();
         mockFormatValidationResult.mockReset();
@@ -456,6 +477,56 @@ describe("executeRelease", () => {
         expect(mockCreateRelease).not.toHaveBeenCalled();
         expect(skippedRelease.release).toBe("");
     });
+
+    test("dispatches base and version branch pushes to GitHub API when commitStrategy is github-api and forwards verified SHA", async () => {
+        const config = makeConfig("master", "github-api");
+        const option = makeOption({ dryRun: false });
+        mockGetConfigFromFile.mockReturnValueOnce(config);
+
+        await executeRelease(option, { logger });
+
+        expect(mockPushBaseBranch).not.toHaveBeenCalled();
+        expect(mockPushVersionBranch).not.toHaveBeenCalled();
+        expect(mockPushBaseBranchViaGitHubApi).toHaveBeenCalledWith(fakeClient, option, config, "1.1.0", commitNew.sha);
+        expect(mockPushVersionBranchViaGitHubApi).toHaveBeenCalledWith(
+            fakeClient,
+            option,
+            config,
+            "1.1.0",
+            "verified-sha",
+        );
+        expect(mockCreateRelease).toHaveBeenCalledWith(
+            fakeClient,
+            option,
+            config,
+            "1.1.0",
+            sampleChanges,
+            logger,
+            "verified-sha",
+        );
+        expect(mockReplaceVersions.mock.invocationCallOrder[0]).toBeLessThan(
+            mockPushBaseBranchViaGitHubApi.mock.invocationCallOrder[0],
+        );
+        expect(mockPushBaseBranchViaGitHubApi.mock.invocationCallOrder[0]).toBeLessThan(
+            mockPushVersionBranchViaGitHubApi.mock.invocationCallOrder[0],
+        );
+        expect(mockPushVersionBranchViaGitHubApi.mock.invocationCallOrder[0]).toBeLessThan(
+            mockCreateRelease.mock.invocationCallOrder[0],
+        );
+    });
+
+    test("skips pushBaseBranchViaGitHubApi and passes undefined baseSha when commitStrategy is github-api and no files changed", async () => {
+        const config = makeConfig("master", "github-api");
+        const option = makeOption({ dryRun: false });
+        mockGetConfigFromFile.mockReturnValueOnce(config);
+        mockReplaceVersions.mockReturnValueOnce(false);
+
+        await executeRelease(option, { logger });
+
+        expect(mockPushBaseBranchViaGitHubApi).not.toHaveBeenCalled();
+        expect(mockPushVersionBranchViaGitHubApi).toHaveBeenCalledWith(fakeClient, option, config, "1.1.0", undefined);
+        expect(mockCreateRelease).toHaveBeenCalledWith(fakeClient, option, config, "1.1.0", sampleChanges, logger);
+    });
 });
 
 describe("calculateVersionSummary", () => {
@@ -481,6 +552,8 @@ describe("calculateVersionSummary", () => {
         mockReplaceVersions.mockReset();
         mockPushBaseBranch.mockReset();
         mockPushVersionBranch.mockReset();
+        mockPushBaseBranchViaGitHubApi.mockReset();
+        mockPushVersionBranchViaGitHubApi.mockReset();
         mockCreateRelease.mockReset();
         mockValidateConfigAndFiles.mockReset();
         mockFormatValidationResult.mockReset();
@@ -507,6 +580,8 @@ describe("calculateVersionSummary", () => {
         expect(mockReplaceVersions).not.toHaveBeenCalled();
         expect(mockPushBaseBranch).not.toHaveBeenCalled();
         expect(mockPushVersionBranch).not.toHaveBeenCalled();
+        expect(mockPushBaseBranchViaGitHubApi).not.toHaveBeenCalled();
+        expect(mockPushVersionBranchViaGitHubApi).not.toHaveBeenCalled();
         expect(mockCreateRelease).not.toHaveBeenCalled();
     });
 

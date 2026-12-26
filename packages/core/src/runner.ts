@@ -7,6 +7,7 @@ import { listPullRequests } from "./pull_request.js";
 import { calculateChanges, Changes } from "./calculate.js";
 import { calculateNextVersion, calculateCurrentVersion } from "./version.js";
 import { echoCurrentBranch, pushVersionBranch, pushBaseBranch } from "./git.js";
+import { pushBaseBranchViaGitHubApi, pushVersionBranchViaGitHubApi } from "./git_api.js";
 import { replaceVersions } from "./file.js";
 import { Logger, noopLogger } from "./logger.js";
 import { formatValidationResult, validateConfigAndFiles } from "./validate.js";
@@ -124,13 +125,22 @@ export async function executeRelease(option: Option, deps: RunDependencies = {})
     );
 
     const hasChanges = option.skipFileUpdate ? false : replaceVersions(option, config, nextVersion, logger);
+    let verifiedBaseSha: string | undefined;
     if (hasChanges && !option.skipGitPush) {
-        await pushBaseBranch(option, config, nextVersion);
+        if (config.branch.commitStrategy === "github-api") {
+            verifiedBaseSha = await pushBaseBranchViaGitHubApi(client, option, config, nextVersion, headCommitSha);
+        } else {
+            await pushBaseBranch(option, config, nextVersion);
+        }
     }
     if (!option.skipVersionBranch && !option.skipGitPush) {
-        await pushVersionBranch(option, config, nextVersion);
+        if (config.branch.commitStrategy === "github-api") {
+            await pushVersionBranchViaGitHubApi(client, option, config, nextVersion, verifiedBaseSha);
+        } else {
+            await pushVersionBranch(option, config, nextVersion);
+        }
     }
-    const targetCommitish = option.skipBranchCheck ? headCommitSha : undefined;
+    const targetCommitish = option.skipBranchCheck ? headCommitSha : verifiedBaseSha;
     const createdReleaseJson = option.skipRelease
         ? ""
         : targetCommitish === undefined

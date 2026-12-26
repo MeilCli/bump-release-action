@@ -29,6 +29,7 @@ branch:
   create-minor-version-branch: true
   bump-version-commit-prefix: 'v'
   bump-version-commit-postfix: '-stable'
+  commit-strategy: 'github-api'
 categories:
   - title: 'Feature'
     labels:
@@ -93,6 +94,7 @@ describe("getConfigFromYaml", () => {
                 createMinorVersionBranch: true,
                 bumpVersionCommitPrefix: "v",
                 bumpVersionCommitPostfix: "-stable",
+                commitStrategy: "github-api",
             },
             categories: [
                 {
@@ -155,6 +157,7 @@ describe("getConfigFromYaml", () => {
                 createMinorVersionBranch: Config.defaultCreateMinorVersionBranch,
                 bumpVersionCommitPrefix: undefined,
                 bumpVersionCommitPostfix: undefined,
+                commitStrategy: Config.defaultCommitStrategy,
             },
             categories: [],
             bump: {
@@ -180,6 +183,19 @@ release:
 `);
 
         expect(config.release.pullRequestCommit).toBe(expected);
+    });
+
+    test.each([
+        ["git", "git"],
+        ["github-api", "github-api"],
+        ["unknown", Config.defaultCommitStrategy],
+    ] as const)("parses branch.commit-strategy '%s' as '%s'", (input, expected) => {
+        const config = Config.getConfigFromYaml(`
+branch:
+  commit-strategy: '${input}'
+`);
+
+        expect(config.branch.commitStrategy).toBe(expected);
     });
 
     test.each([

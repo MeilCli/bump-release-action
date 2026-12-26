@@ -4,6 +4,7 @@ export * from "./config.js";
 export * from "./exec.js";
 export * from "./file.js";
 export * from "./git.js";
+export * from "./git_api.js";
 export * from "./github.js";
 export * from "./logger.js";
 export * from "./option.js";
