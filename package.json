@@ -8,8 +8,9 @@
         "build": "tsc",
         "pack": "ncc build",
         "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest",
-        "lint": "eslint src/**/*.ts",
-        "lint:report": "eslint --output-file eslint_report.json --format json src/**/*.ts"
+        "lint": "eslint src/**/*.ts __test__/**/*.test.ts",
+        "lint:report": "eslint --output-file eslint_report.json --format json src/**/*.ts __test__/**/*.test.ts",
+        "check": "pnpm run build && pnpm run lint && pnpm run test"
     },
     "keywords": [],
     "author": "",
