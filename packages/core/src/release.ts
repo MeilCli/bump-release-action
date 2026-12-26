@@ -18,6 +18,12 @@ export interface Release {
     commitSha: string;
 }
 
+export interface ExistingRelease extends Release {
+    id: number;
+    draft: boolean;
+    prerelease: boolean;
+}
+
 export async function getLatestRelease(client: GitHubClient, option: Option): Promise<Release | null> {
     try {
         const owner = option.repository.split("/")[0];
@@ -40,6 +46,165 @@ export async function getLatestRelease(client: GitHubClient, option: Option): Pr
     }
 }
 
+export async function getLatestDraftRelease(client: GitHubClient, option: Option): Promise<ExistingRelease | null> {
+    const [owner, repo] = option.repository.split("/");
+
+    for (let page = 1; page <= 5; page++) {
+        const response = await client.rest.repos.listReleases({
+            owner,
+            repo,
+            per_page: 50,
+            page,
+        });
+        if (400 <= response.status) {
+            return null;
+        }
+        for (const item of response.data) {
+            if (item.draft) {
+                return {
+                    id: item.id,
+                    tagName: item.tag_name,
+                    commitSha: "",
+                    draft: true,
+                    prerelease: item.prerelease,
+                };
+            }
+        }
+        if (response.data.length < 50) {
+            break;
+        }
+    }
+
+    return null;
+}
+
+export async function getReleaseByTag(
+    client: GitHubClient,
+    option: Option,
+    tagName: string,
+): Promise<ExistingRelease | null> {
+    const [owner, repo] = option.repository.split("/");
+
+    try {
+        const response = await client.rest.repos.getReleaseByTag({
+            owner,
+            repo,
+            tag: tagName,
+        });
+        if (response.status < 400) {
+            const commitSha = (await safeGetTagCommitSha(client, owner, repo, response.data.tag_name)) ?? "";
+            return {
+                id: response.data.id,
+                tagName: response.data.tag_name,
+                commitSha,
+                draft: response.data.draft,
+                prerelease: response.data.prerelease,
+            };
+        }
+    } catch (error) {
+        const status = (error as { status?: number } | null)?.status;
+        if (status !== 404) {
+            throw error;
+        }
+    }
+
+    // Draft releases are not returned by getReleaseByTag; scan listReleases for matching draft tag_name.
+    for (let page = 1; page <= 5; page++) {
+        const response = await client.rest.repos.listReleases({
+            owner,
+            repo,
+            per_page: 50,
+            page,
+        });
+        if (400 <= response.status) {
+            return null;
+        }
+        for (const item of response.data) {
+            if (item.draft && item.tag_name === tagName) {
+                return {
+                    id: item.id,
+                    tagName: item.tag_name,
+                    commitSha: "",
+                    draft: true,
+                    prerelease: item.prerelease,
+                };
+            }
+        }
+        if (response.data.length < 50) {
+            break;
+        }
+    }
+
+    return null;
+}
+
+export async function getPreviousRelease(
+    client: GitHubClient,
+    option: Option,
+    targetTag: string,
+    commits: Commit[],
+    targetIndex: number,
+    includePrerelease: boolean = false,
+): Promise<Release | null> {
+    const [owner, repo] = option.repository.split("/");
+    const shaToIndex = new Map<string, number>();
+    commits.forEach((commit, idx) => {
+        if (!shaToIndex.has(commit.sha)) {
+            shaToIndex.set(commit.sha, idx);
+        }
+    });
+
+    let closestRelease: Release | null = null;
+    let closestIndex = Number.POSITIVE_INFINITY;
+
+    for (let page = 1; page <= 5; page++) {
+        const response = await client.rest.repos.listReleases({
+            owner,
+            repo,
+            per_page: 50,
+            page,
+        });
+        if (400 <= response.status) {
+            break;
+        }
+        for (const item of response.data) {
+            if (item.draft || item.tag_name === targetTag) {
+                continue;
+            }
+            if (!includePrerelease && item.prerelease) {
+                continue;
+            }
+            const commitSha = await safeGetTagCommitSha(client, owner, repo, item.tag_name);
+            if (commitSha == null) {
+                continue;
+            }
+            const idx = shaToIndex.get(commitSha);
+            if (idx !== undefined && idx > targetIndex && idx < closestIndex) {
+                closestIndex = idx;
+                closestRelease = { tagName: item.tag_name, commitSha };
+            }
+        }
+        if (response.data.length < 50) {
+            break;
+        }
+    }
+
+    return closestRelease;
+}
+
+async function safeGetTagCommitSha(
+    client: GitHubClient,
+    owner: string,
+    repository: string,
+    tagName: string,
+): Promise<string | null> {
+    try {
+        return await getTagCommitSha(client, owner, repository, tagName);
+    } catch {
+        return null;
+    }
+}
+
 async function getTagCommitSha(
     client: GitHubClient,
     owner: string,
@@ -50,7 +215,27 @@ async function getTagCommitSha(
     if (400 <= response.status) {
         return null;
     }
-    return response.data.object.sha;
+    let sha = response.data.object.sha;
+    let type = response.data.object.type;
+
+    // Dereference annotated/signed tag objects to the underlying commit SHA.
+    for (let depth = 0; type === "tag" && depth < 5; depth++) {
+        const tagResponse = await client.rest.git.getTag({
+            owner: owner,
+            repo: repository,
+            tag_sha: sha,
+        });
+        if (400 <= tagResponse.status) {
+            return null;
+        }
+        sha = tagResponse.data.object.sha;
+        type = tagResponse.data.object.type;
+    }
+    if (type === "tag") {
+        return null;
+    }
+
+    return sha;
 }
 
 export async function createRelease(
@@ -91,6 +276,57 @@ export async function createRelease(
 
     if (400 <= response.status) {
         throw new Error("cannot create release");
+    }
+    return JSON.stringify(response.data);
+}
+
+export async function updateRelease(
+    client: GitHubClient,
+    option: Option,
+    config: Config,
+    existingRelease: ExistingRelease,
+    nextVersion: string,
+    changes: Changes[],
+    logger: Logger = noopLogger,
+    targetCommitish?: string,
+    tagName?: string,
+): Promise<string> {
+    const [owner, repository] = option.repository.split("/");
+    const title = `${config.release.titlePrefix ?? ""}${nextVersion}${config.release.titlePostfix ?? ""}`;
+    const body = createReleaseBody(option, config, changes);
+    const tag = tagName ?? `${config.release.tagPrefix ?? ""}${nextVersion}${config.release.tagPostfix ?? ""}`;
+
+    // Preserve published release draft/prerelease flags unless explicitly enabled; allow promoting/keeping drafts.
+    const nextDraft = existingRelease.draft ? option.draft : option.draft ? true : undefined;
+    const nextPrerelease = existingRelease.draft ? option.preRelease : option.preRelease ? true : undefined;
+
+    if (option.dryRun) {
+        logger.info("");
+        logger.info("--- Dry Run Update Release ---");
+        logger.info(`releaseId: ${existingRelease.id}`);
+        logger.info(`draft: ${nextDraft ?? existingRelease.draft}`);
+        logger.info(`preRelease: ${nextPrerelease ?? existingRelease.prerelease}`);
+        logger.info(`title: ${title}`);
+        logger.info(`tag: ${tag}`);
+        logger.info("body:");
+        logger.info(body);
+        return "";
+    }
+
+    const response = await client.rest.repos.updateRelease({
+        owner,
+        repo: repository,
+        release_id: existingRelease.id,
+        name: title,
+        body,
+        tag_name: tag,
+        ...(targetCommitish !== undefined ? { target_commitish: targetCommitish } : {}),
+        ...(nextDraft !== undefined ? { draft: nextDraft } : {}),
+        ...(nextPrerelease !== undefined ? { prerelease: nextPrerelease } : {}),
+    });
+
+    if (400 <= response.status) {
+        throw new Error("cannot update release");
     }
     return JSON.stringify(response.data);
 }

@@ -1,11 +1,20 @@
-import { Option } from "./option.js";
+import { Option, ReleaseMode } from "./option.js";
 import { Config, getConfigFromFile } from "./config.js";
 import { createGitHubClient, GitHubClient } from "./github.js";
-import { listCommits } from "./commit.js";
-import { getLatestRelease, createRelease, Release } from "./release.js";
+import { Commit, listCommits } from "./commit.js";
+import {
+    createRelease,
+    ExistingRelease,
+    getLatestDraftRelease,
+    getLatestRelease,
+    getPreviousRelease,
+    getReleaseByTag,
+    Release,
+    updateRelease,
+} from "./release.js";
 import { listPullRequests } from "./pull_request.js";
 import { calculateChanges, Changes } from "./calculate.js";
-import { calculateNextVersion, calculateCurrentVersion } from "./version.js";
+import { calculateNextVersion, calculateCurrentVersion, cleanTagName } from "./version.js";
 import { echoCurrentBranch, pushVersionBranch, pushBaseBranch } from "./git.js";
 import { pushBaseBranchViaGitHubApi, pushVersionBranchViaGitHubApi } from "./git_api.js";
 import { replaceVersions } from "./file.js";
@@ -101,6 +110,17 @@ export async function executeRelease(option: Option, deps: RunDependencies = {})
 
     const config = getConfigFromFile(option.configPath);
     const client = deps.client ?? createGitHubClient(option.githubToken, option.baseURL);
+    const releaseMode: ReleaseMode = option.releaseMode ?? "create";
+    const targetTag = option.targetTag?.trim() || null;
+
+    if (targetTag != null && releaseMode === "create") {
+        throw new Error("targetTag can only be used when releaseMode is 'update' or 'upsert'");
+    }
+
+    // Regenerating an existing published tag performs no git or file mutations.
+    if (targetTag != null) {
+        return executeTargetTagRelease(option, config, client, logger, releaseMode, targetTag);
+    }
 
     const skipsAllGitMutations = Boolean(option.skipFileUpdate && (option.skipGitPush || option.skipVersionBranch));
     let commitRef: string | undefined;
@@ -124,6 +144,18 @@ export async function executeRelease(option: Option, deps: RunDependencies = {})
         commitRef,
     );
 
+    const nextTag = `${config.release.tagPrefix ?? ""}${nextVersion}${config.release.tagPostfix ?? ""}`;
+    let existingRelease: ExistingRelease | null = null;
+    if (!option.skipRelease && (releaseMode === "update" || releaseMode === "upsert")) {
+        existingRelease = await getLatestDraftRelease(client, option);
+        if (existingRelease == null) {
+            existingRelease = await getReleaseByTag(client, option, nextTag);
+        }
+        if (releaseMode === "update" && existingRelease == null) {
+            throw new Error(`no existing release found to update (checked draft releases and tag ${nextTag})`);
+        }
+    }
+
     const hasChanges = option.skipFileUpdate ? false : replaceVersions(option, config, nextVersion, logger);
     let verifiedBaseSha: string | undefined;
     if (hasChanges && !option.skipGitPush) {
@@ -140,25 +172,152 @@ export async function executeRelease(option: Option, deps: RunDependencies = {})
             await pushVersionBranch(option, config, nextVersion);
         }
     }
-    const targetCommitish = option.skipBranchCheck ? headCommitSha : verifiedBaseSha;
-    const createdReleaseJson = option.skipRelease
-        ? ""
-        : targetCommitish === undefined
-          ? await createRelease(client, option, config, nextVersion, changes, logger)
-          : await createRelease(client, option, config, nextVersion, changes, logger, targetCommitish);
 
+    const targetCommitish = option.skipBranchCheck ? headCommitSha : verifiedBaseSha;
+    let releaseJson = "";
+    if (!option.skipRelease) {
+        if (existingRelease != null) {
+            const updateCommitish = existingRelease.draft ? (targetCommitish ?? config.branch.baseBranch) : undefined;
+            releaseJson = await updateRelease(
+                client,
+                option,
+                config,
+                existingRelease,
+                nextVersion,
+                changes,
+                logger,
+                updateCommitish,
+            );
+        } else {
+            releaseJson =
+                targetCommitish === undefined
+                    ? await createRelease(client, option, config, nextVersion, changes, logger)
+                    : await createRelease(client, option, config, nextVersion, changes, logger, targetCommitish);
+        }
+    }
+
+    logResultSummary(logger, option.dryRun, currentVersion, nextVersion);
+
+    return {
+        currentVersion,
+        nextVersion,
+        release: releaseJson,
+    };
+}
+
+async function executeTargetTagRelease(
+    option: Option,
+    config: Config,
+    client: GitHubClient,
+    logger: Logger,
+    releaseMode: ReleaseMode,
+    targetTag: string,
+): Promise<RunResult> {
+    const existingRelease = await getReleaseByTag(client, option, targetTag);
+    if (releaseMode === "update" && existingRelease == null) {
+        throw new Error(`release not found for tag: ${targetTag}`);
+    }
+
+    const hasExplicitVersion = option.version != null && option.version.trim().length > 0;
+    const resolvedVersion = hasExplicitVersion
+        ? cleanTagName(config, option.version!.trim())
+        : cleanTagName(config, targetTag);
+
+    let allCommits: Commit[];
+    let scopedCommits: Commit[];
+    let currentVersion = resolvedVersion;
+
+    if (existingRelease != null && !existingRelease.draft) {
+        if (existingRelease.commitSha.length === 0) {
+            throw new Error(`cannot resolve commit sha for published release tag: ${targetTag}`);
+        }
+        // Walk history directly from the tag's commit SHA so every commit is a true ancestor
+        // and detached tag checkouts or release branches work without a local baseBranch ref.
+        allCommits = await listCommits(config, logger, existingRelease.commitSha);
+        if (allCommits.length === 0 || allCommits[0].sha !== existingRelease.commitSha) {
+            throw new Error(
+                `commit(${existingRelease.commitSha}) for tag(${targetTag}) was not found in git history; ensure full history is fetched`,
+            );
+        }
+        const previousRelease = await getPreviousRelease(
+            client,
+            option,
+            targetTag,
+            allCommits,
+            0,
+            existingRelease.prerelease,
+        );
+        if (previousRelease != null) {
+            currentVersion = calculateCurrentVersion(config, previousRelease);
+            const prevIndex = allCommits.map((x) => x.sha).indexOf(previousRelease.commitSha);
+            scopedCommits = prevIndex > 0 ? allCommits.slice(0, prevIndex) : allCommits;
+        } else {
+            scopedCommits = allCommits;
+        }
+    } else {
+        const commitRef = option.skipBranchCheck ? "HEAD" : undefined;
+        allCommits =
+            commitRef === undefined ? await listCommits(config, logger) : await listCommits(config, logger, commitRef);
+        scopedCommits = allCommits;
+        const latestRelease = await getLatestRelease(client, option);
+        currentVersion = calculateCurrentVersion(config, latestRelease);
+        if (latestRelease != null) {
+            const index = allCommits.map((x) => x.sha).indexOf(latestRelease.commitSha);
+            if (0 <= index) {
+                scopedCommits = allCommits.slice(0, index);
+            }
+        }
+    }
+
+    const commitAndPullRequests = await listPullRequests(client, option, config, scopedCommits);
+    const changes = calculateChanges(config, commitAndPullRequests);
+
+    let releaseJson = "";
+    if (!option.skipRelease) {
+        if (existingRelease != null) {
+            const updateCommitish = existingRelease.draft
+                ? option.skipBranchCheck
+                    ? allCommits[0]?.sha
+                    : config.branch.baseBranch
+                : undefined;
+            const preservedTagName =
+                !existingRelease.draft && !hasExplicitVersion ? existingRelease.tagName : undefined;
+            releaseJson = await updateRelease(
+                client,
+                option,
+                config,
+                existingRelease,
+                resolvedVersion,
+                changes,
+                logger,
+                updateCommitish,
+                preservedTagName,
+            );
+        } else {
+            const createCommitish = option.skipBranchCheck ? allCommits[0]?.sha : undefined;
+            releaseJson =
+                createCommitish === undefined
+                    ? await createRelease(client, option, config, resolvedVersion, changes, logger)
+                    : await createRelease(client, option, config, resolvedVersion, changes, logger, createCommitish);
+        }
+    }
+
+    logResultSummary(logger, option.dryRun, currentVersion, resolvedVersion);
+
+    return {
+        currentVersion,
+        nextVersion: resolvedVersion,
+        release: releaseJson,
+    };
+}
+
+function logResultSummary(logger: Logger, dryRun: boolean, currentVersion: string, nextVersion: string): void {
     logger.info("");
-    if (option.dryRun) {
+    if (dryRun) {
         logger.info("--- Dry Run Result ---");
     } else {
         logger.info("--- Result ---");
     }
     logger.info(`current version: ${currentVersion}`);
     logger.info(`next version: ${nextVersion}`);
-
-    return {
-        currentVersion,
-        nextVersion,
-        release: createdReleaseJson,
-    };
 }

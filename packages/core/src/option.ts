@@ -1,5 +1,9 @@
 import { Version } from "./version.js";
 
+export const releaseModeList = ["create", "update", "upsert"] as const;
+
+export type ReleaseMode = (typeof releaseModeList)[number];
+
 export interface Option {
     githubToken: string;
     commitUser: string;
@@ -19,4 +23,6 @@ export interface Option {
     skipGitPush?: boolean;
     skipVersionBranch?: boolean;
     skipRelease?: boolean;
+    releaseMode?: ReleaseMode;
+    targetTag?: string | null;
 }

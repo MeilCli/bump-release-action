@@ -23,6 +23,8 @@ describe("parseCliArgs", () => {
             skipGitPush: false,
             skipVersionBranch: false,
             skipRelease: false,
+            releaseMode: "create",
+            targetTag: undefined,
             json: false,
         });
     });
@@ -56,6 +58,10 @@ describe("parseCliArgs", () => {
             "--skip-git-push",
             "--skip-version-branch",
             "--skip-release",
+            "--release-mode",
+            "upsert",
+            "--target-tag",
+            "v2.0.0",
             "--json",
         ]);
 
@@ -79,6 +85,8 @@ describe("parseCliArgs", () => {
             skipGitPush: true,
             skipVersionBranch: true,
             skipRelease: true,
+            releaseMode: "upsert",
+            targetTag: "v2.0.0",
             json: true,
         });
     });
@@ -87,8 +95,9 @@ describe("parseCliArgs", () => {
         expect(parseCliArgs([command]).command).toBe(command);
     });
 
-    test("treats empty --bump string as null", () => {
+    test("treats empty --bump string as null and empty --release-mode as create", () => {
         expect(parseCliArgs(["--bump", ""]).bump).toBeNull();
+        expect(parseCliArgs(["--release-mode", ""]).releaseMode).toBe("create");
     });
 
     test("handles --help, --version, and --help precedence over subcommands and --version", () => {
@@ -101,11 +110,12 @@ describe("parseCliArgs", () => {
         expect(parseCliArgs(["-V"]).showVersion).toBe(true);
     });
 
-    test("rejects unknown commands, unknown flags, extra positionals, and invalid --bump values", () => {
+    test("rejects unknown commands, unknown flags, extra positionals, invalid --bump, and invalid --release-mode values", () => {
         expect(() => parseCliArgs(["unknown"])).toThrow(/Unknown command: unknown/);
         expect(() => parseCliArgs(["--unknown"])).toThrow(/Unknown option/);
         expect(() => parseCliArgs(["run", "extra"])).toThrow(/Unexpected extra arguments: extra/);
         expect(() => parseCliArgs(["--bump", "invalid"])).toThrow(/Invalid --bump value "invalid"/);
+        expect(() => parseCliArgs(["--release-mode", "invalid"])).toThrow(/Invalid --release-mode value "invalid"/);
     });
 });
 
@@ -118,6 +128,8 @@ describe("formatHelpText", () => {
         expect(help).toContain("version");
         expect(help).toContain("validate");
         expect(help).toContain("--release-version");
+        expect(help).toContain("--release-mode");
+        expect(help).toContain("--target-tag");
         expect(help).toContain("--skip-file-update");
         expect(help).toContain("--skip-git-push");
         expect(help).toContain("--skip-version-branch");

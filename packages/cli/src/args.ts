@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { Version, versionList } from "@meilcli/bump-release-core";
+import { ReleaseMode, releaseModeList, Version, versionList } from "@meilcli/bump-release-core";
 
 export type CliCommand = "run" | "release" | "version" | "validate" | "help";
 
@@ -14,6 +14,8 @@ export interface ParsedCliArgs {
     commitEmail?: string;
     bump: Version | null;
     releaseVersion?: string;
+    releaseMode: ReleaseMode;
+    targetTag?: string;
     dryRun: boolean;
     draft: boolean;
     preRelease: boolean;
@@ -42,6 +44,8 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
             "commit-email": { type: "string" },
             bump: { type: "string" },
             "release-version": { type: "string" },
+            "release-mode": { type: "string", default: "create" },
+            "target-tag": { type: "string" },
             "dry-run": { type: "boolean", default: false },
             draft: { type: "boolean", default: false },
             "pre-release": { type: "boolean", default: false },
@@ -63,6 +67,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
             showVersion: false,
             configPath: values.config,
             bump: null,
+            releaseMode: "create",
             dryRun: false,
             draft: false,
             preRelease: false,
@@ -81,6 +86,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
             showVersion: true,
             configPath: values.config,
             bump: null,
+            releaseMode: "create",
             dryRun: false,
             draft: false,
             preRelease: false,
@@ -115,6 +121,17 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
         bump = matched;
     }
 
+    let releaseMode: ReleaseMode = "create";
+    if (values["release-mode"] !== "") {
+        const matchedMode = releaseModeList.find((m) => m === values["release-mode"]);
+        if (matchedMode == undefined) {
+            throw new Error(
+                `Invalid --release-mode value "${values["release-mode"]}". Expected one of: create, update, upsert.`,
+            );
+        }
+        releaseMode = matchedMode;
+    }
+
     return {
         command,
         showVersion: false,
@@ -126,6 +143,8 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
         commitEmail: values["commit-email"],
         bump,
         releaseVersion: values["release-version"],
+        releaseMode,
+        targetTag: values["target-tag"],
         dryRun: values["dry-run"],
         draft: values.draft,
         preRelease: values["pre-release"],
@@ -145,7 +164,7 @@ export function formatHelpText(): string {
         "",
         "Commands:",
         "  run       Calculate next version, update files, push branches, and publish release (default)",
-        "  release   Publish GitHub Release only (skips file updates and git pushes; ideal with external tools)",
+        "  release   Publish or update GitHub Release only (skips file updates and git pushes)",
         "  version   Calculate current and next version without mutating files or GitHub",
         "  validate  Validate bump.yml and configured file version targets offline (no token required)",
         "  help      Show this help message",
@@ -159,15 +178,17 @@ export function formatHelpText(): string {
         "      --commit-email <email>     Git commit author email",
         "      --bump <level>             Manual bump override: major, minor, or patch",
         "      --release-version <ver>    Explicit version to release (skips automatic bump calculation)",
+        "      --release-mode <mode>      Release mode: create (default), update, or upsert",
+        "      --target-tag <tag>         Existing release tag to regenerate or update (update/upsert)",
         "      --dry-run                  Preview changes without mutating files, git, or releases",
-        "      --draft                    Create GitHub Release as a draft",
+        "      --draft                    Create or keep GitHub Release as a draft",
         "      --pre-release              Mark GitHub Release as a prerelease",
         "      --expected-version <ver>   Assert every configured file target matches this version (validate)",
         "      --skip-branch-check        Skip base-branch check and read commits from HEAD",
         "      --skip-file-update         Skip updating configured files and committing version bumps",
         "      --skip-git-push            Skip pushing commits and version branches",
         "      --skip-version-branch      Skip creating or updating major/minor version branches",
-        "      --skip-release             Skip creating the GitHub Release",
+        "      --skip-release             Skip creating or updating the GitHub Release",
         "      --json                     Emit structured JSON result to stdout",
         "  -h, --help                     Show help",
         "  -V, --version                  Show CLI version",

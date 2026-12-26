@@ -121,9 +121,10 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
         const skipFileUpdate = isReleaseOnly || parsed.skipFileUpdate;
         const skipGitPush = isReleaseOnly || parsed.skipGitPush;
         const skipVersionBranch = isReleaseOnly || parsed.skipVersionBranch;
+        const hasTargetTag = parsed.targetTag != undefined && parsed.targetTag.trim().length > 0;
 
         const { commitUser, commitEmail } =
-            skipGitPush || (skipFileUpdate && skipVersionBranch)
+            hasTargetTag || skipGitPush || (skipFileUpdate && skipVersionBranch)
                 ? { commitUser: DEFAULT_COMMIT_USER, commitEmail: DEFAULT_COMMIT_EMAIL }
                 : await resolveGitUser(parsed.commitUser, parsed.commitEmail);
 
@@ -136,6 +137,8 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
             configPath: parsed.configPath,
             bump: parsed.bump,
             version: parsed.releaseVersion ?? null,
+            releaseMode: parsed.releaseMode,
+            targetTag: parsed.targetTag ?? null,
             dryRun: parsed.dryRun,
             draft: parsed.draft,
             preRelease: parsed.preRelease,
