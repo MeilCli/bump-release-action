@@ -19,7 +19,7 @@ You are a read-only test code reviewer for `MeilCli/bump-release-action`. Audit 
 1. **Coverage of Changed Behavior**
    - Pure logic additions or bug fixes in `src/` have corresponding unit tests in `__test__/*.test.ts`.
    - Bug fixes include a regression test that would fail before the fix and pass after.
-   - Changes in I/O-heavy modules (`main.ts`, `option.ts`, `pull_request.ts`, `git.ts`) extract testable pure helpers or use clean mocks where appropriate.
+   - Changes in I/O-heavy modules (`runner.ts`, `option.ts`, `pull_request.ts`, `git.ts`) extract testable pure helpers or use clean mocks where appropriate.
    - Hook script changes under `.agents/hooks/` are verified against both allow and deny cases.
 2. **Domain Edge-Case Coverage**
    - `config.ts`: both `testFull` (all fields set) and `testEmpty` (all default fallbacks) in `__test__/config.test.ts`, plus invalid/unknown enum fallback behavior.
