@@ -1,5 +1,9 @@
 {
     "extends": "./tsconfig.json",
-    "include": ["src/**/*.ts", "__test__/**/*.test.ts", "eslint.config.mjs"],
+    "compilerOptions": {
+        "rootDir": ".",
+        "noEmit": true
+    },
+    "include": ["src/**/*.ts", "__test__/**/*.ts", "eslint.config.mjs"],
     "exclude": ["node_modules"]
 }

@@ -14,7 +14,7 @@ You are the verification specialist for `MeilCli/bump-release-action`. Your job 
 
 1. Run the verification suite via `pnpm` (or `pnpm run check` as the unified entrypoint):
    - `pnpm run build` (TypeScript compilation)
-   - `pnpm run lint` (ESLint + Prettier on `src/**/*.ts` and `__test__/**/*.test.ts`)
+   - `pnpm run lint` (ESLint + Prettier on `src/**/*.ts` and `__test__/**/*.ts`)
    - `pnpm run test` (Jest ESM unit tests)
    - `pnpm run test:hooks` (Node test suite for `.agents/hooks/`)
 2. Run `pnpm exec prettier --check` on any modified JSON/YAML/hook-script files (respecting `.prettierrc` overrides).

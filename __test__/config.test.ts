@@ -1,7 +1,10 @@
-import * as Config from "../src/config";
-import { test, expect } from "@jest/globals";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+import * as Config from "../src/config.js";
 
-const testFull = `
+const fullYaml = `
 release:
   title-prefix: 'v'
   title-postfix: ' Released!'
@@ -16,7 +19,7 @@ release:
     - replace-prefix: 'feature: '
       new-prefix: 'feature '
     - replace-prefix: 'document: '
-      new-prefix: 'document '
+      new-prefix: ''
   pull-request-commit: 'include_merge_commit_only'
 branch:
   base-branch: 'develop'
@@ -61,138 +64,246 @@ files:
   - start: 5
 `;
 
-test("testFull", () => {
-    const config = Config.getConfigFromYaml(testFull);
+describe("getConfigFromYaml", () => {
+    test("parses all fields from a fully populated YAML config", () => {
+        const config = Config.getConfigFromYaml(fullYaml);
 
-    expect(config.release.titlePrefix).toBe("v");
-    expect(config.release.titlePostfix).toBe(" Released!");
-    expect(config.release.bodyTitle).toBe("Changed");
-    expect(config.release.bodyWhenEmptyChanges).toBe("No changes");
-    expect(config.release.initialVersion).toBe("0.0.1");
-    expect(config.release.tagPrefix).toBe("v");
-    expect(config.release.tagPostfix).toBe("-stable");
-    expect(config.release.sortBy).toBe("note");
-    expect(config.release.sortDirection).toBe("ascending");
-    expect(config.release.pullRequestCommit).toBe("include_merge_commit_only");
+        expect(config).toEqual({
+            release: {
+                titlePrefix: "v",
+                titlePostfix: " Released!",
+                bodyTitle: "Changed",
+                bodyWhenEmptyChanges: "No changes",
+                initialVersion: "0.0.1",
+                tagPrefix: "v",
+                tagPostfix: "-stable",
+                sortBy: "note",
+                sortDirection: "ascending",
+                commitNoteReplacers: [
+                    { replacePrefix: "feature: ", newPrefix: "feature " },
+                    { replacePrefix: "document: ", newPrefix: "" },
+                ],
+                pullRequestCommit: "include_merge_commit_only",
+            },
+            branch: {
+                baseBranch: "develop",
+                versionBranchPrefix: "v",
+                versionBranchPostfix: "-stable",
+                createMajorVersionBranch: false,
+                createMinorVersionBranch: true,
+                bumpVersionCommitPrefix: "v",
+                bumpVersionCommitPostfix: "-stable",
+            },
+            categories: [
+                {
+                    title: "Feature",
+                    labels: ["feature"],
+                    skipLabel: "skip",
+                    commits: ["feature:"],
+                    changesPrefix: "🎁",
+                    changesPostfix: "😊",
+                },
+            ],
+            bump: {
+                default: "minor",
+                major: {
+                    labels: ["major"],
+                    commits: ["major:"],
+                },
+                minor: {
+                    labels: ["minor"],
+                    commits: ["minor:"],
+                },
+                patch: {
+                    labels: ["patch"],
+                    commits: ["patch:"],
+                },
+            },
+            files: [
+                { filePath: "version1.txt", line: 1, start: 10 },
+                { filePath: "version2.txt", line: 2, start: undefined },
+            ],
+        });
+    });
 
-    expect(config.release.commitNoteReplacers.length).toBe(2);
-    expect(config.release.commitNoteReplacers[0].replacePrefix).toBe("feature: ");
-    expect(config.release.commitNoteReplacers[0].newPrefix).toBe("feature ");
-    expect(config.release.commitNoteReplacers[1].replacePrefix).toBe("document: ");
-    expect(config.release.commitNoteReplacers[1].newPrefix).toBe("document ");
+    test.each([
+        ["empty string", ""],
+        ["whitespace-only text", "   \n\t\n  "],
+        ["empty YAML mapping", "{}\n"],
+    ])("returns default values for %s", (_, yamlText) => {
+        const config = Config.getConfigFromYaml(yamlText);
 
-    expect(config.branch.baseBranch).toBe("develop");
-    expect(config.branch.versionBranchPrefix).toBe("v");
-    expect(config.branch.versionBranchPostfix).toBe("-stable");
-    expect(config.branch.createMajorVersionBranch).toBe(false);
-    expect(config.branch.createMinorVersionBranch).toBe(true);
-    expect(config.branch.bumpVersionCommitPrefix).toBe("v");
-    expect(config.branch.bumpVersionCommitPostfix).toBe("-stable");
+        expect(config).toEqual({
+            release: {
+                titlePrefix: undefined,
+                titlePostfix: undefined,
+                bodyTitle: Config.defaultBodyTitle,
+                bodyWhenEmptyChanges: Config.defaultBodyWhenEmptyChanges,
+                initialVersion: Config.defaultInitialVersion,
+                tagPrefix: undefined,
+                tagPostfix: undefined,
+                sortBy: Config.defaultSortBy,
+                sortDirection: Config.defaultSortDirection,
+                commitNoteReplacers: [],
+                pullRequestCommit: "exclude",
+            },
+            branch: {
+                baseBranch: Config.defaultBaseBranch,
+                versionBranchPrefix: undefined,
+                versionBranchPostfix: undefined,
+                createMajorVersionBranch: Config.defaultCreateMajorVersionBranch,
+                createMinorVersionBranch: Config.defaultCreateMinorVersionBranch,
+                bumpVersionCommitPrefix: undefined,
+                bumpVersionCommitPostfix: undefined,
+            },
+            categories: [],
+            bump: {
+                default: Config.defaultBump,
+                major: { labels: [], commits: [] },
+                minor: { labels: [], commits: [] },
+                patch: { labels: [], commits: [] },
+            },
+            files: [],
+        });
+    });
 
-    expect(config.categories.length).toBe(1);
-    expect(config.categories[0].title).toBe("Feature");
-    expect(config.categories[0].labels).toEqual(["feature"]);
-    expect(config.categories[0].skipLabel).toBe("skip");
-    expect(config.categories[0].commits).toEqual(["feature:"]);
-    expect(config.categories[0].changesPrefix).toBe("🎁");
-    expect(config.categories[0].changesPostfix).toBe("😊");
+    test.each([
+        ["exclude", "exclude"],
+        ["include", "include"],
+        ["include_merge_commit_only", "include_merge_commit_only"],
+        ["include_branch_commit_only", "include_branch_commit_only"],
+        ["unknown_strategy", "exclude"],
+    ] as const)("parses release.pull-request-commit '%s' as '%s'", (input, expected) => {
+        const config = Config.getConfigFromYaml(`
+release:
+  pull-request-commit: '${input}'
+`);
 
-    expect(config.bump.default).toBe("minor");
-    expect(config.bump.major.labels).toEqual(["major"]);
-    expect(config.bump.major.commits).toEqual(["major:"]);
-    expect(config.bump.minor.labels).toEqual(["minor"]);
-    expect(config.bump.minor.commits).toEqual(["minor:"]);
-    expect(config.bump.patch.labels).toEqual(["patch"]);
-    expect(config.bump.patch.commits).toEqual(["patch:"]);
+        expect(config.release.pullRequestCommit).toBe(expected);
+    });
 
-    expect(config.files.length).toBe(2);
-    expect(config.files[0].filePath).toBe("version1.txt");
-    expect(config.files[0].line).toBe(1);
-    expect(config.files[0].start).toBe(10);
-    expect(config.files[1].filePath).toBe("version2.txt");
-    expect(config.files[1].line).toBe(2);
-});
+    test.each([
+        ["commit_at", "commit_at"],
+        ["note", "note"],
+        ["invalid", Config.defaultSortBy],
+    ] as const)("parses release.sort-by '%s' as '%s'", (input, expected) => {
+        const config = Config.getConfigFromYaml(`
+release:
+  sort-by: '${input}'
+`);
 
-test("testEmpty", () => {
-    const config = Config.getConfigFromYaml("");
+        expect(config.release.sortBy).toBe(expected);
+    });
 
-    expect(config.release.titlePrefix).toBeUndefined();
-    expect(config.release.titlePostfix).toBeUndefined();
-    expect(config.release.bodyTitle).toBe(Config.defaultBodyTitle);
-    expect(config.release.bodyWhenEmptyChanges).toBe(Config.defaultBodyWhenEmptyChanges);
-    expect(config.release.initialVersion).toBe(Config.defaultInitialVersion);
-    expect(config.release.tagPrefix).toBeUndefined();
-    expect(config.release.tagPostfix).toBeUndefined();
-    expect(config.release.sortBy).toBe("commit_at");
-    expect(config.release.sortDirection).toBe("descending");
+    test.each([
+        ["ascending", "ascending"],
+        ["descending", "descending"],
+        ["invalid", Config.defaultSortDirection],
+    ] as const)("parses release.sort-direction '%s' as '%s'", (input, expected) => {
+        const config = Config.getConfigFromYaml(`
+release:
+  sort-direction: '${input}'
+`);
 
-    expect(config.release.commitNoteReplacers.length).toBe(0);
+        expect(config.release.sortDirection).toBe(expected);
+    });
 
-    expect(config.branch.baseBranch).toBe(Config.defaultBaseBranch);
-    expect(config.branch.versionBranchPrefix).toBeUndefined();
-    expect(config.branch.versionBranchPostfix).toBeUndefined();
-    expect(config.branch.createMajorVersionBranch).toBe(Config.defaultCreateMajorVersionBranch);
-    expect(config.branch.createMinorVersionBranch).toBe(Config.defaultCreateMinorVersionBranch);
-    expect(config.branch.bumpVersionCommitPrefix).toBeUndefined();
-    expect(config.branch.bumpVersionCommitPostfix).toBeUndefined();
+    test.each([
+        ["major", "major"],
+        ["minor", "minor"],
+        ["patch", "patch"],
+        ["invalid", Config.defaultBump],
+    ] as const)("parses bump.default '%s' as '%s'", (input, expected) => {
+        const config = Config.getConfigFromYaml(`
+bump:
+  default: '${input}'
+`);
 
-    expect(config.categories.length).toBe(0);
+        expect(config.bump.default).toBe(expected);
+    });
 
-    expect(config.bump.default).toBe(Config.defaultBump);
-    expect(config.bump.major.labels.length).toBe(0);
-    expect(config.bump.major.commits.length).toBe(0);
-    expect(config.bump.minor.labels.length).toBe(0);
-    expect(config.bump.minor.commits.length).toBe(0);
-    expect(config.bump.patch.labels.length).toBe(0);
-    expect(config.bump.patch.commits.length).toBe(0);
+    test("skips incomplete commit-note-replacers while accepting empty new-prefix", () => {
+        const config = Config.getConfigFromYaml(`
+release:
+  commit-note-replacers:
+    - replace-prefix: 'fix: '
+      new-prefix: ''
+    - replace-prefix: 'only-replace: '
+    - new-prefix: 'only-new: '
+`);
 
-    expect(config.files.length).toBe(0);
-});
+        expect(config.release.commitNoteReplacers).toEqual([{ replacePrefix: "fix: ", newPrefix: "" }]);
+    });
 
-const testEmptyCategoryTitle = `
+    test("applies default title and empty arrays when category optional fields are omitted", () => {
+        const config = Config.getConfigFromYaml(`
 categories:
   - labels:
       - 'changes'
-`;
+  - title: 'Fixes'
+    commits:
+      - 'fix:'
+`);
 
-test("testEmptyCategory", () => {
-    const config = Config.getConfigFromYaml(testEmptyCategoryTitle);
+        expect(config.categories).toEqual([
+            {
+                title: Config.defaultCategoryTitle,
+                labels: ["changes"],
+                skipLabel: undefined,
+                commits: [],
+                changesPrefix: undefined,
+                changesPostfix: undefined,
+            },
+            {
+                title: "Fixes",
+                labels: [],
+                skipLabel: undefined,
+                commits: ["fix:"],
+                changesPrefix: undefined,
+                changesPostfix: undefined,
+            },
+        ]);
+    });
 
-    expect(config.release.titlePrefix).toBeUndefined();
-    expect(config.release.titlePostfix).toBeUndefined();
-    expect(config.release.bodyTitle).toBe(Config.defaultBodyTitle);
-    expect(config.release.bodyWhenEmptyChanges).toBe(Config.defaultBodyWhenEmptyChanges);
-    expect(config.release.initialVersion).toBe(Config.defaultInitialVersion);
-    expect(config.release.tagPrefix).toBeUndefined();
-    expect(config.release.tagPostfix).toBeUndefined();
-    expect(config.release.sortBy).toBe("commit_at");
-    expect(config.release.sortDirection).toBe("descending");
+    test("skips file entries missing file-path or line and preserves start 0", () => {
+        const config = Config.getConfigFromYaml(`
+files:
+  - file-path: 'package.json'
+    line: 3
+    start: 0
+  - file-path: 'missing-line.txt'
+  - line: 5
+`);
 
-    expect(config.release.commitNoteReplacers.length).toBe(0);
+        expect(config.files).toEqual([{ filePath: "package.json", line: 3, start: 0 }]);
+    });
+});
 
-    expect(config.branch.baseBranch).toBe(Config.defaultBaseBranch);
-    expect(config.branch.versionBranchPrefix).toBeUndefined();
-    expect(config.branch.versionBranchPostfix).toBeUndefined();
-    expect(config.branch.createMajorVersionBranch).toBe(Config.defaultCreateMajorVersionBranch);
-    expect(config.branch.createMinorVersionBranch).toBe(Config.defaultCreateMinorVersionBranch);
-    expect(config.branch.bumpVersionCommitPrefix).toBeUndefined();
-    expect(config.branch.bumpVersionCommitPostfix).toBeUndefined();
+describe("getConfigFromFile", () => {
+    let tempDir: string;
 
-    expect(config.categories.length).toBe(1);
-    expect(config.categories[0].title).toBe(Config.defaultCategoryTitle);
-    expect(config.categories[0].labels).toEqual(["changes"]);
-    expect(config.categories[0].skipLabel).toBeUndefined();
-    expect(config.categories[0].commits.length).toBe(0);
-    expect(config.categories[0].changesPrefix).toBeUndefined();
-    expect(config.categories[0].changesPostfix).toBeUndefined();
+    beforeEach(() => {
+        tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "bump-release-config-"));
+    });
 
-    expect(config.bump.default).toBe(Config.defaultBump);
-    expect(config.bump.major.labels.length).toBe(0);
-    expect(config.bump.major.commits.length).toBe(0);
-    expect(config.bump.minor.labels.length).toBe(0);
-    expect(config.bump.minor.commits.length).toBe(0);
-    expect(config.bump.patch.labels.length).toBe(0);
-    expect(config.bump.patch.commits.length).toBe(0);
+    afterEach(() => {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+    });
 
-    expect(config.files.length).toBe(0);
+    test("reads and parses a YAML configuration file from disk", () => {
+        const filePath = path.join(tempDir, "bump.yml");
+        fs.writeFileSync(filePath, `release:\n  tag-prefix: 'v'\nbranch:\n  base-branch: 'main'\n`, "utf8");
+
+        const config = Config.getConfigFromFile(filePath);
+
+        expect(config.release.tagPrefix).toBe("v");
+        expect(config.branch.baseBranch).toBe("main");
+        expect(config.bump.default).toBe(Config.defaultBump);
+    });
+
+    test("throws when the configuration file does not exist", () => {
+        const missingPath = path.join(tempDir, "missing.yml");
+
+        expect(() => Config.getConfigFromFile(missingPath)).toThrow();
+    });
 });
