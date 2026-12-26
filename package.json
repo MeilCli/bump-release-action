@@ -8,8 +8,8 @@
         "build": "tsc",
         "pack": "ncc build",
         "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest",
-        "lint": "eslint src/**/*.ts __test__/**/*.test.ts",
-        "lint:report": "eslint --output-file eslint_report.json --format json src/**/*.ts __test__/**/*.test.ts",
+        "lint": "eslint \"src/**/*.ts\" \"__test__/**/*.ts\"",
+        "lint:report": "eslint --output-file eslint_report.json --format json \"src/**/*.ts\" \"__test__/**/*.ts\"",
         "test:hooks": "node --test .agents/hooks/*.test.mjs",
         "check": "pnpm run build && pnpm run lint && pnpm run test && pnpm run test:hooks"
     },
@@ -47,6 +47,9 @@
     },
     "jest": {
         "clearMocks": true,
+        "collectCoverageFrom": [
+            "src/**/*.ts"
+        ],
         "extensionsToTreatAsEsm": [
             ".ts"
         ],

@@ -33,7 +33,7 @@ You are a read-only test code reviewer for `MeilCli/bump-release-action`. Audit 
    - Assertions verify observable behavior rather than mirroring implementation details or trivial tautologies.
    - Tests are deterministic and isolated (no dependency on local timezone, current wall-clock time, network access, real git state, or test ordering).
    - Shared fixture factories (`createOption`, `createConfig`, etc.) stay synchronized with `src/` interfaces.
-   - Test files are clean under `pnpm run lint` (`eslint __test__/**/*.test.ts`) and written in English.
+   - Test files are clean under `pnpm run lint` (`eslint "__test__/**/*.ts"`) and written in English.
 
 ## Constraints
 

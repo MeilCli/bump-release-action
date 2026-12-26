@@ -27,7 +27,7 @@ This repository implements `MeilCli/bump-release-action`, a TypeScript GitHub Ac
 - Run verification before committing or opening a PR (see `.agents/skills/verify-changes/SKILL.md`):
   - `pnpm run check` — runs `build`, `lint`, `test`, and `test:hooks` in sequence
   - `pnpm run build` — TypeScript compile (`tsc` -> `lib/`)
-  - `pnpm run lint` — ESLint + Prettier check on `src/**/*.ts` and `__test__/**/*.test.ts`
+  - `pnpm run lint` — ESLint + Prettier check on `src/**/*.ts` and `__test__/**/*.ts`
   - `pnpm run test` — Jest ESM suite (`NODE_OPTIONS=--experimental-vm-modules jest`)
   - `pnpm run test:hooks` — Node test suite for `.agents/hooks/` guardrails
   - `pnpm run pack` — dry-check `@vercel/ncc` bundling and `dist/index.js` smoke check when `src/` or dependencies change, then restore `dist/` with `git checkout -- dist/` before committing.
