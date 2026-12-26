@@ -1,5 +1,5 @@
 import { describe, expect, jest, test } from "@jest/globals";
-import type { GitHub } from "@actions/github/lib/utils";
+import type { GitHubClient } from "../src/github.js";
 import { listPullRequests } from "../src/pull_request.js";
 import { createCommit, createConfig, createOption } from "./helpers/fixtures.js";
 
@@ -38,7 +38,7 @@ function createMockClient() {
                 listCommits: pullsListCommitsMock,
             },
         },
-    } as unknown as InstanceType<typeof GitHub>;
+    } as unknown as GitHubClient;
 
     return { client, pullsListMock, pullsListCommitsMock };
 }

@@ -2,15 +2,16 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import type { Logger } from "../src/logger.js";
+import { replaceVersion, replaceVersions, splitLines } from "../src/file.js";
+import { createConfig, createOption } from "./helpers/fixtures.js";
 
 const mockInfo = jest.fn<(message: string) => void>();
-
-jest.unstable_mockModule("@actions/core", () => ({
+const mockLogger: Logger = {
     info: mockInfo,
-}));
-
-const { createConfig, createOption } = await import("./helpers/fixtures.js");
-const { replaceVersion, replaceVersions, splitLines } = await import("../src/file.js");
+    warning: jest.fn(),
+    error: jest.fn(),
+};
 
 describe("splitLines", () => {
     test("returns an empty array for an empty string", () => {
@@ -110,7 +111,7 @@ describe("replaceVersions", () => {
             ],
         });
 
-        const changed = replaceVersions(option, config, "1.1.0");
+        const changed = replaceVersions(option, config, "1.1.0", mockLogger);
 
         expect(changed).toBe(true);
         expect(fs.readFileSync(fileA, "utf8")).toBe("first: 1.1.0\nsecond: 1.1.0\n");
@@ -132,7 +133,7 @@ describe("replaceVersions", () => {
             ],
         });
 
-        const changed = replaceVersions(option, config, "1.2.0");
+        const changed = replaceVersions(option, config, "1.2.0", mockLogger);
 
         expect(changed).toBe(true);
         expect(fs.readFileSync(changedFile, "utf8")).toBe("version: 1.2.0\n");
@@ -148,14 +149,19 @@ describe("replaceVersions", () => {
             files: [{ filePath, line: 1, start: undefined }],
         });
 
-        const changed = replaceVersions(option, config, "1.5.0");
+        const changed = replaceVersions(option, config, "1.5.0", mockLogger);
 
         expect(changed).toBe(false);
         expect(fs.readFileSync(filePath, "utf8")).toBe("version: 2.0.0\n");
     });
 
     test("returns false when no files are configured", () => {
-        const changed = replaceVersions(createOption({ dryRun: false }), createConfig({ files: [] }), "1.1.0");
+        const changed = replaceVersions(
+            createOption({ dryRun: false }),
+            createConfig({ files: [] }),
+            "1.1.0",
+            mockLogger,
+        );
 
         expect(changed).toBe(false);
     });
@@ -174,7 +180,7 @@ describe("replaceVersions", () => {
             ],
         });
 
-        const changed = replaceVersions(option, config, "1.2.0");
+        const changed = replaceVersions(option, config, "1.2.0", mockLogger);
 
         expect(changed).toBe(false);
         expect(fs.readFileSync(changedFile, "utf8")).toBe("name: demo\nversion: 1.0.0\n");

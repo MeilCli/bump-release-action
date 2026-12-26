@@ -1,6 +1,6 @@
-import * as exec from "@actions/exec";
-import * as core from "@actions/core";
 import { Config } from "./config.js";
+import { execGit } from "./exec.js";
+import { Logger, noopLogger } from "./logger.js";
 
 export interface Commit {
     sha: string;
@@ -8,24 +8,18 @@ export interface Commit {
     message: string;
 }
 
-export async function listCommits(config: Config): Promise<Commit[]> {
-    const option: exec.ExecOptions = { ignoreReturnCode: true };
-    let text = "";
-    option.listeners = {
-        stdout: (data: Buffer) => {
-            text += data.toString();
-        },
-    };
-
-    await exec.exec(`git --no-pager log ${config.branch.baseBranch} --pretty=format:"%H %at %s"`, undefined, option);
+export async function listCommits(config: Config, logger: Logger = noopLogger): Promise<Commit[]> {
+    const result = await execGit(["--no-pager", "log", config.branch.baseBranch, "--pretty=format:%H %at %s"], {
+        ignoreReturnCode: true,
+    });
 
     // write line break
-    core.info("");
+    logger.info("");
 
-    return parseCommits(text);
+    return parseCommits(result.stdout);
 }
 
-export function parseCommits(text: string) {
+export function parseCommits(text: string): Commit[] {
     const commitCreator: (line: string) => Commit = (line) => {
         const value = line.trim();
         const spaceIndex1 = value.indexOf(" ");

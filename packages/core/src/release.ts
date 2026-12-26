@@ -1,10 +1,10 @@
-import * as core from "@actions/core";
-import { GitHub } from "@actions/github/lib/utils";
+import { GitHubClient } from "./github.js";
 import { Option } from "./option.js";
 import { Config, ConfigCategory } from "./config.js";
 import { Changes } from "./calculate.js";
 import { PullRequest } from "./pull_request.js";
 import { Commit } from "./commit.js";
+import { Logger, noopLogger } from "./logger.js";
 
 export const releaseSortByList = ["note", "commit_at"] as const;
 export const releaseSortDirectionList = ["ascending", "descending"] as const;
@@ -18,7 +18,7 @@ export interface Release {
     commitSha: string;
 }
 
-export async function getLatestRelease(client: InstanceType<typeof GitHub>, option: Option): Promise<Release | null> {
+export async function getLatestRelease(client: GitHubClient, option: Option): Promise<Release | null> {
     try {
         const owner = option.repository.split("/")[0];
         const repository = option.repository.split("/")[1];
@@ -41,7 +41,7 @@ export async function getLatestRelease(client: InstanceType<typeof GitHub>, opti
 }
 
 async function getTagCommitSha(
-    client: InstanceType<typeof GitHub>,
+    client: GitHubClient,
     owner: string,
     repository: string,
     tagName: string,
@@ -54,11 +54,12 @@ async function getTagCommitSha(
 }
 
 export async function createRelease(
-    client: InstanceType<typeof GitHub>,
+    client: GitHubClient,
     option: Option,
     config: Config,
     nextVersion: string,
     changes: Changes[],
+    logger: Logger = noopLogger,
 ): Promise<string> {
     const owner = option.repository.split("/")[0];
     const repository = option.repository.split("/")[1];
@@ -66,14 +67,14 @@ export async function createRelease(
     const body = createReleaseBody(option, config, changes);
     const tag = `${config.release.tagPrefix ?? ""}${nextVersion}${config.release.tagPostfix ?? ""}`;
     if (option.dryRun) {
-        core.info("");
-        core.info("--- Dry Run Create Release ---");
-        core.info(`draft: ${option.draft}`);
-        core.info(`preRelease: ${option.preRelease}`);
-        core.info(`title: ${title}`);
-        core.info(`tag: ${tag}`);
-        core.info("body:");
-        core.info(body);
+        logger.info("");
+        logger.info("--- Dry Run Create Release ---");
+        logger.info(`draft: ${option.draft}`);
+        logger.info(`preRelease: ${option.preRelease}`);
+        logger.info(`title: ${title}`);
+        logger.info(`tag: ${tag}`);
+        logger.info("body:");
+        logger.info(body);
         return "";
     }
     const response = await client.rest.repos.createRelease({

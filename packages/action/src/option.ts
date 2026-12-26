@@ -1,18 +1,5 @@
 import * as core from "@actions/core";
-import { Version, versionList } from "./version.js";
-
-export interface Option {
-    githubToken: string;
-    commitUser: string;
-    commitEmail: string;
-    repository: string;
-    baseURL: string;
-    configPath: string;
-    bump: Version | null;
-    dryRun: boolean;
-    preRelease: boolean;
-    draft: boolean;
-}
+import { Option, Version, versionList } from "@meilcli/bump-release-core";
 
 export function getOption(): Option {
     return {

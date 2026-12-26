@@ -1,10 +1,10 @@
 import * as fs from "fs";
 import * as semver from "semver";
-import * as core from "@actions/core";
 import { Option } from "./option.js";
 import { Config } from "./config.js";
+import { Logger, noopLogger } from "./logger.js";
 
-export function replaceVersions(option: Option, config: Config, version: string): boolean {
+export function replaceVersions(option: Option, config: Config, version: string, logger: Logger = noopLogger): boolean {
     let changed = false;
 
     // <file path, [raw file, calculated file]>
@@ -28,8 +28,8 @@ export function replaceVersions(option: Option, config: Config, version: string)
 
     // write or output content
     if (option.dryRun) {
-        core.info("");
-        core.info("--- Dry Run Change Version ---");
+        logger.info("");
+        logger.info("--- Dry Run Change Version ---");
     }
 
     const filePaths: string[] = [];
@@ -44,12 +44,12 @@ export function replaceVersions(option: Option, config: Config, version: string)
         if (option.dryRun) {
             const diffs = calculateDiff(texts[0], texts[1]);
             if (diffs.length == 0) {
-                core.info(`will not change ${filePath}`);
+                logger.info(`will not change ${filePath}`);
             } else {
                 for (const diff of diffs) {
-                    core.info(`will change ${filePath}:${diff[2]}`);
-                    core.info(`before: ${diff[0]}`);
-                    core.info(`after: ${diff[1]}`);
+                    logger.info(`will change ${filePath}:${diff[2]}`);
+                    logger.info(`before: ${diff[0]}`);
+                    logger.info(`after: ${diff[1]}`);
                 }
             }
         } else {
