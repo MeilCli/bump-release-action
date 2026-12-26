@@ -1,0 +1,120 @@
+import * as fs from "node:fs";
+import { calculateVersionSummary, executeRelease, Logger, Option } from "@meilcli/bump-release-core";
+import { formatHelpText, parseCliArgs } from "./args.js";
+import {
+    DEFAULT_COMMIT_EMAIL,
+    DEFAULT_COMMIT_USER,
+    resolveGitHubToken,
+    resolveGitUser,
+    resolveRepository,
+} from "./env.js";
+
+function loadCliVersion(): string {
+    try {
+        const pkgJson = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+            version?: string;
+        };
+        return pkgJson.version ?? "0.0.0";
+    } catch {
+        return "0.0.0";
+    }
+}
+
+export const CLI_VERSION = loadCliVersion();
+
+export interface CliIo {
+    stdout: (line: string) => void;
+    stderr: (line: string) => void;
+    env?: NodeJS.ProcessEnv;
+}
+
+const defaultIo: CliIo = {
+    stdout: (line: string) => {
+        process.stdout.write(`${line}\n`);
+    },
+    stderr: (line: string) => {
+        process.stderr.write(`${line}\n`);
+    },
+};
+
+function createCliLogger(io: CliIo, jsonMode: boolean): Logger {
+    const infoWriter = jsonMode ? io.stderr : io.stdout;
+    return {
+        info: (message: string) => infoWriter(message),
+        warning: (message: string) => io.stderr(`warning: ${message}`),
+        error: (message: string) => io.stderr(`error: ${message}`),
+    };
+}
+
+export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<number> {
+    try {
+        const parsed = parseCliArgs(argv);
+
+        if (parsed.showVersion) {
+            io.stdout(CLI_VERSION);
+            return 0;
+        }
+
+        if (parsed.command === "help") {
+            io.stdout(formatHelpText());
+            return 0;
+        }
+
+        const env = io.env ?? process.env;
+        const { repository, baseURL } = await resolveRepository(parsed.repository, parsed.baseURL, env);
+        const githubToken = resolveGitHubToken(parsed.token, env);
+        const logger = createCliLogger(io, parsed.json);
+
+        if (parsed.command === "version") {
+            const option: Option = {
+                repository,
+                baseURL,
+                githubToken,
+                commitUser: DEFAULT_COMMIT_USER,
+                commitEmail: DEFAULT_COMMIT_EMAIL,
+                configPath: parsed.configPath,
+                bump: parsed.bump,
+                dryRun: true,
+                draft: false,
+                preRelease: false,
+            };
+            const summary = await calculateVersionSummary(option);
+            if (parsed.json) {
+                io.stdout(
+                    JSON.stringify({
+                        currentVersion: summary.currentVersion,
+                        nextVersion: summary.nextVersion,
+                    }),
+                );
+            } else {
+                io.stdout(`current version: ${summary.currentVersion}`);
+                io.stdout(`next version: ${summary.nextVersion}`);
+            }
+            return 0;
+        }
+
+        const { commitUser, commitEmail } = await resolveGitUser(parsed.commitUser, parsed.commitEmail);
+        const option: Option = {
+            repository,
+            baseURL,
+            githubToken,
+            commitUser,
+            commitEmail,
+            configPath: parsed.configPath,
+            bump: parsed.bump,
+            dryRun: parsed.dryRun,
+            draft: parsed.draft,
+            preRelease: parsed.preRelease,
+        };
+
+        const result = await executeRelease(option, { logger });
+        if (parsed.json) {
+            io.stdout(JSON.stringify(result));
+        }
+        return 0;
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        io.stderr(`Error: ${message}`);
+        return 1;
+    }
+}
