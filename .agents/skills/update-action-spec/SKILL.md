@@ -36,7 +36,7 @@ Keep the Node.js major version synchronized across all runtime, CI, and agent en
 
 1. **Action runtime**: `runs.using` in `action.yml` (e.g., `node24`).
 2. **Bundler & package engines**: `target: "node24"` in `packages/action/tsdown.config.ts` and `packages/cli/tsdown.config.ts`, and `engines.node` in `packages/cli/package.json`.
-3. **GitHub Actions workflows**: `node-version` in `.github/workflows/ci-base-build.yml` and `.github/workflows/release.yml`.
+3. **GitHub Actions workflows**: `node-version` in `.github/workflows/ci-base-build.yml`, `.github/workflows/release.yml`, and `.github/workflows/publish-github-packages.yml`.
 4. **Remote agent VM setup**: `nvm which` / `nvm install` major version in `.agents/environment.json`.
 5. **Type definitions & docs**: `@types/node` in `package.json` (if needed), `AGENTS.md`, `.agents/skills/verify-changes/SKILL.md`, `.agents/agents/code-reviewer.md`, and `.agents/agents/doc-reviewer.md`.
 

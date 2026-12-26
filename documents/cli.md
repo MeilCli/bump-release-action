@@ -4,13 +4,26 @@
 
 ## Installation
 
+### From GitHub Packages
+
+Configure the `@meilcli` scope to resolve from GitHub Packages in `.npmrc` (requires a GitHub token with `read:packages` scope):
+
+```ini
+@meilcli:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+Then run directly or install as a devDependency with `pnpm`:
+
 ```bash
-# Run with pnpm dlx (or install as a devDependency)
 pnpm dlx @meilcli/bump-release --help
+# or install stable / prerelease as a devDependency
+pnpm add -D @meilcli/bump-release
+pnpm add -D @meilcli/bump-release@next
 ```
 
 > [!NOTE]
-> The CLI package targets **Node 24+** (`engines.node: ">=24"`) and ships as a single self-contained ESM bundle (`dist/index.mjs`) with zero runtime npm dependencies.
+> The CLI package targets **Node 24+** (`engines.node: ">=24"`) and ships as a single self-contained ESM bundle (`dist/index.mjs`) with zero runtime npm dependencies. Stable releases are published under the `latest` dist-tag and prereleases under `next`.
 
 ---
 
